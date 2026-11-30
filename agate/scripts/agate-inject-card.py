@@ -12,8 +12,9 @@ M3 渲染化（TAG0021，P2-design §3.6 + BDD-12/13）：卡片内容经 agate-
 注入的卡片块与 YAML 渲染结果一致；渲染只读 resolve_agate_root 解析到的 YAML
 （稳定版隔离：worktree 未发布 rules/*.yaml 不污染 ~/.agate 稳定版注入）。
 
-exit 0 = 全部注入完成；exit 1 = 参数缺失 / agate-next-card.py 不可用或输出为空 /
-    dispatch-context 不存在 / 占位符缺失（agate-card-inject.py 非零退出）。
+exit 0 = 全部注入完成；exit 1 = 参数缺失 / 取不到阶段卡片（含 next-card 失败的真实原因，
+    见 `_next_card_content` 的三类区分）/ dispatch-context 不存在 / 占位符缺失
+    （agate-card-inject.py 非零退出）。
 
 迁移说明：readlink -f + dirname → os.path.realpath；$(...) 剥尾换行 → .rstrip("\n")；
 mktemp → tempfile.mkstemp（显式 encoding="utf-8" 写卡片）；AGATE_CARD 替换仍复用
@@ -95,7 +96,9 @@ def main():
     if not card_content:
         # 转达**真实原因**（不再一律报"输出为空"——那会把参数/范围错误说成"没有卡片"）
         sys.stderr.write(f"GATE: 无法取到 {phase} 阶段卡片——{reason}\n")
-        if phase.strip() == "P6.5":
+        # ⚠️ 必须**同时**看 reason：否则 AGATE_ROOT 残缺、卡片文件缺失等无关故障
+        # 也会被解释成「P6.5 无独立卡片是设计」，把真故障说成设计（评审 M-4 实测）。
+        if phase.strip() == "P6.5" and "不在 P0-P8 范围内" in (reason or ""):
             sys.stderr.write(
                 "  提示：P6.5 是挂载于 P6→P7 转移的**强门槛子阶段**，不是独立 phase，"
                 "没有独立阶段卡片（judge 派发直接读 judge.md 角色定义即可）。\n")

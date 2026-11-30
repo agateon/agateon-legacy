@@ -389,3 +389,38 @@ def test_icb_11_p99_has_no_p65_hint(agate_scripts, python_exe, run_cli, tmp_path
     assert "强门槛子阶段" not in result.output, (
         f"P99 不该出现 P6.5 的提示；实际：{result.output[:300]!r}"
     )
+
+
+def test_icb_12_p65_hint_requires_the_right_reason(
+    agate_scripts, python_exe, run_cli, tmp_path
+):
+    """**M-4 回归**：P6.5 的「无独立卡片是设计」提示**只能在真因是「不在 P0-P8」时**出现。
+
+    实测缺陷：原实现只判 `phase == "P6.5"`，不看 reason ⇒ `AGATE_ROOT` 残缺、
+    卡片目录缺失等**无关故障**也会被解释成「P6.5 无卡片是设计」，把真故障说成设计。
+    """
+    # 构造 AGATE_ROOT：只有 inject-card，**没有** next-card ⇒ 失败原因是"脚本不存在"
+    bad_root = tmp_path / "bad_root"
+    (bad_root / "scripts").mkdir(parents=True)
+    (bad_root / "scripts" / "agate-inject-card.py").write_text(
+        (agate_scripts / "agate-inject-card.py").read_text(encoding="utf-8"), encoding="utf-8"
+    )
+    task_dir = tmp_path / "task_p65b"
+    task_dir.mkdir()
+    (task_dir / "P6.5-dispatch-context.md").write_text("x\n", encoding="utf-8")
+
+    import os
+    import subprocess
+    env = dict(os.environ, AGATE_ROOT=str(bad_root))
+    proc = subprocess.run(
+        [str(python_exe), str(bad_root / "scripts" / "agate-inject-card.py"),
+         "P6.5", str(task_dir)],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", env=env,
+    )
+    out = proc.stdout + proc.stderr
+    assert proc.returncode == 1
+    assert "脚本不存在" in out or "不存在（" in out, f"须报真实原因；实际：{out[:300]!r}"
+    assert "强门槛子阶段" not in out, (
+        "真因不是「不在 P0-P8」时，不得输出 P6.5 的设计解释（会把真故障说成设计）；"
+        f"实际：{out[:300]!r}"
+    )

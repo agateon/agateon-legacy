@@ -71,23 +71,34 @@ def _resolve_agate_root():
 def _next_card_content(agate_root, phase):
     """调 agate-next-card.py 取卡片全文（$(...) 剥尾换行 → .rstrip("\n")）。
 
-    脚本不可用 / 输出为空 / 非零退出 → 返回 None（调用方 exit 1）。
+    返回 `(content, reason)`：`content` 为卡片全文，失败时 None；`reason` 失败原因。
+
+    ⚠️ **必须区分失败原因**（2026-11-30 与 `agate-inject-card.py` 同批修复）：
+    原实现把「脚本不存在 / 返回码非零 / 输出为空」全压成 `None`，调用方统一报
+    「输出为空或不可用」⇒ 掩盖真实原因。实测可达：**阶段卡片文件缺失**（安装不完整 /
+    版本目录残缺）时 next-card 精确报 `阶段卡片文件不存在: …/P1-requirements.md`，
+    而本函数只让它变成一句「输出为空或不可用」。
     返回内容保留 agate-next-card stdout 的既有字节面：末行剥一个尾换行（等价
     bash $(...) 命令替换语义——inject-card 同款），供 START..END 逐字嵌入。
     """
     next_card = os.path.join(agate_root, "scripts", "agate-next-card.py")
     if not os.path.isfile(next_card):
-        return None
+        return None, f"agate-next-card.py 不存在（{next_card}）"
     try:
         proc = subprocess.run(
             [sys.executable, next_card, phase],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
         )
-    except OSError:
-        return None
+    except OSError as exc:
+        return None, f"agate-next-card.py 无法执行：{exc}"
     if proc.returncode != 0:
-        return None
-    return (proc.stdout or "").rstrip("\n")
+        detail = (proc.stderr or "").strip().splitlines()
+        detail = detail[0] if detail else "（无 stderr）"
+        return None, f"agate-next-card.py exit {proc.returncode}：{detail}"
+    content = (proc.stdout or "").rstrip("\n")
+    if not content:
+        return None, f"agate-next-card.py exit 0 但输出为空（{phase}）"
+    return content, None
 
 
 def _render_dispatch_context(template, phase, role, task_id, guide, card_content):
@@ -329,9 +340,9 @@ def main():
             sys.stderr.write(f"agate-dispatch.py: guide 文件读取失败: {exc}\n")
             sys.exit(1)
 
-    card_content = _next_card_content(agate_root, phase)
+    card_content, _card_reason = _next_card_content(agate_root, phase)
     if not card_content:
-        sys.stderr.write(f"agate-dispatch.py: agate-next-card.py {phase} 输出为空或不可用\n")
+        sys.stderr.write(f"agate-dispatch.py: 无法取到 {phase} 阶段卡片——{_card_reason}\n")
         sys.exit(1)
 
     rendered = _render_dispatch_context(
