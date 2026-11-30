@@ -49,20 +49,37 @@ def _agate_root():
 
 def _next_card_content(agate_root, phase):
     """调 agate-next-card.py 取卡片全文（$(...) 剥尾换行 → .rstrip("\n")）。
-    脚本不可用或输出为空 → 返回 None（调用方 exit 1）。"""
+
+    返回 `(content, reason)`：`content` 为卡片全文，失败时 None；`reason` 失败原因
+    （成功时为 None）。
+
+    ⚠️ **必须区分三种失败**（2026-11-30 实测缺陷修复）：原实现把「脚本不存在」
+    「返回码非零」「输出为空」**全部压成 `None`**，调用方统一报「输出为空」⇒
+    `P6.5`（协议内合法子阶段）与 `P99`（纯拼写错误）得到**完全相同**的提示，
+    而 `agate-next-card.py` 本来已给出精确原因（`phase 'P6.5' 不在 P0-P8 范围内`）。
+    实测后果：编排者据「输出为空」推断出「P6.5 没有阶段卡片，所以跳过注入」——
+    **结论碰巧对，依据是错的**；换成任何别的拼写错误会同样被解释成"没有卡片"，
+    真正的错误被永久吞掉。
+    """
     next_card = os.path.join(agate_root, "scripts", "agate-next-card.py")
     if not os.path.isfile(next_card):
-        return None
+        return None, f"agate-next-card.py 不存在（{next_card}）"
     try:
         proc = subprocess.run(
             [sys.executable, next_card, phase],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
         )
-    except OSError:
-        return None
+    except OSError as exc:
+        return None, f"agate-next-card.py 无法执行：{exc}"
     if proc.returncode != 0:
-        return None
-    return (proc.stdout or "").rstrip("\n")
+        detail = (proc.stderr or "").strip().splitlines()
+        detail = detail[0] if detail else "（无 stderr）"
+        # exit 2 = phase 不在 P0-P8（含 P6.5 这类子阶段）／卡片文件缺失 —— 转达真实原因
+        return None, f"agate-next-card.py exit {proc.returncode}：{detail}"
+    content = (proc.stdout or "").rstrip("\n")
+    if not content:
+        return None, f"agate-next-card.py exit 0 但输出为空（{phase}）"
+    return content, None
 
 
 def main():
@@ -74,9 +91,14 @@ def main():
     task_dir = args[1]
 
     agate_root = _agate_root()
-    card_content = _next_card_content(agate_root, phase)
+    card_content, reason = _next_card_content(agate_root, phase)
     if not card_content:
-        sys.stderr.write(f"GATE: agate-next-card.py {phase} 输出为空\n")
+        # 转达**真实原因**（不再一律报"输出为空"——那会把参数/范围错误说成"没有卡片"）
+        sys.stderr.write(f"GATE: 无法取到 {phase} 阶段卡片——{reason}\n")
+        if phase.strip() == "P6.5":
+            sys.stderr.write(
+                "  提示：P6.5 是挂载于 P6→P7 转移的**强门槛子阶段**，不是独立 phase，"
+                "没有独立阶段卡片（judge 派发直接读 judge.md 角色定义即可）。\n")
         sys.exit(1)
 
     dc_files = sorted(glob.glob(os.path.join(task_dir, phase + "-dispatch-context-*.md")))
