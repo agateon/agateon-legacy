@@ -2,6 +2,7 @@
 
 > 主 Agent 亲自填写（P0 产出）。  
 > **立项日期**：2026-12-01 · **开发基线**：`origin/main` @ `67b40481`（`v0.83.4`）  
+> **里程碑定位**：`v0.9.0` 完整预期状态四联冲刺 **第 1/4 批（M1 垂直切片）**；后续由 `TAG0053`（M2 自主闭环）、`TAG0054`（M3 多 Harness + 本地 API/MCP/UI）、`TAG0055`（M4 历史只读导入与发版收口）连续承接至 `v0.9.0`。
 > **完整可执行任务书与技术契约**：`docs/design-notes/design-tag0052-runtime-vertical-slice.md`
 
 ```yaml

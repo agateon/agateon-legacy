@@ -2,7 +2,7 @@
 
 > **任务编号**：`TAG0052-runtime-vertical-slice`  
 > **立项日期**：2026-12-01 · **核验基线**：`origin/main` @ `67b40481`（`v0.83.4`）  
-> **目标里程碑**：`v0.9.0`（内部规划里程碑，遵守 `RM-AG0108`，不对外预告发布日期）  
+> **目标里程碑**：`v0.9.0` 四联冲刺 **第 1/4 批（M1 垂直切片）**——后续由 `TAG0053`（M2 自主履约闭环）、`TAG0054`（M3 多 Harness/DSH + 本地 API/MCP/UI）、`TAG0055`（M4 历史只读导入与发版收口）连续承接至 `v0.9.0` 完整预期状态（内部规划，遵守 `RM-AG0108`，不对外预告发布日期）  
 > **关联 Roadmap**：`RM-AG0114`（载体与驱动解耦）、`RM-AG0115`（阶段图数据化 / Profile 化）  
 > **任务状态**：`P0`（已按 `agate-task-init.py` 建档并完成独立评审修订，可直接派发进入 `P1`–`P4` 实施）
 
@@ -146,6 +146,7 @@ CREATE TABLE work_units (
   wu_id                 TEXT PRIMARY KEY,
   task_id               TEXT NOT NULL REFERENCES tasks(task_id),
   objective             TEXT NOT NULL,
+  profile_bindings_json TEXT NOT NULL DEFAULT '[]', -- M1 固定单元素数组 [profile_id]，为 M2 多 Profile 组合预留免迁移钩子
   scope_json            TEXT NOT NULL,
   expected_outputs_json TEXT NOT NULL,
   verify_spec_json      TEXT NOT NULL,
@@ -237,6 +238,7 @@ CREATE INDEX idx_dispatches_wu ON dispatches(wu_id, attempt_no);
    - 若存在主工作区原有的未提交脏改动，因 Worker 运行在独立 Worktree，主工作区脏改动天然不会被误归因于 Worker（BDD-8）；
    - 若变更集越出 `scope.included_paths` 或命中 `scope.excluded_paths` 或引入非法符号链接指向仓库外，标记 `failure_class='scope_violation'` 并拒绝导入主工作区；
    - 仅当变更集检查通过且独立 Verifier 产出 `AssuranceRecord(verdict='PASS')` 时，才允许 Runtime 执行受控变更集导入（apply/copy）。
+4. **领域操作唯一入口（为 M3 多产品面预留）**：所有任务创建、派发、验证、恢复与导出均通过 `agate/runtime/engine.py` 的 `RuntimeEngine` Python API 执行；`agate/scripts/agate-rt.py` 仅作薄 CLI 壳（参数解析 + JSON/文本输出）。后续 M3 的 HTTP API、MCP Server、独立本地 UI 与 DSH 插件直接复用同一 `RuntimeEngine`，禁止在接口层复制状态机逻辑。
 
 ---
 
