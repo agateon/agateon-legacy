@@ -41,6 +41,7 @@ except ImportError:
 
 
 BLOCK_RE = re.compile(r"```yaml\n(.*?)\n```", re.S)
+DEBT_HEADING_RE = re.compile(r"(?m)^##\s+(DEBT\d+)\b")
 HEX_RE = re.compile(r"[0-9a-f]{7,40}")
 # TAG0050 批 E：source_ref 双向回指格式 `<task_id>:<DG id>`（如 TAG0050:P4-implementation:DG1）。
 SOURCE_REF_RE = re.compile(r"^[A-Z]+[0-9]+:.+$")
@@ -65,6 +66,24 @@ LIST_FIELDS = ("evidence", "closure_criteria")
 def extract_yaml_blocks(text):
     """提取所有 ```yaml fenced 块内容。"""
     return BLOCK_RE.findall(text)
+
+
+def check_unfenced_debt_sections(basename, text, errors):
+    r"""扫描 `## DEBT\d+` 标题节：若节内存在非空正文但缺少 ```yaml 围栏块，fail-closed 报错。"""
+    matches = list(DEBT_HEADING_RE.finditer(text))
+    for m in matches:
+        did = m.group(1)
+        start = m.end()
+        # 跳过标题行剩余内容
+        nl = text.find("\n", start)
+        body_start = (nl + 1) if nl != -1 else len(text)
+        next_h = re.search(r"(?m)^#{1,2}\s+", text[body_start:])
+        body_end = (body_start + next_h.start()) if next_h else len(text)
+        body = text[body_start:body_end]
+        if body.strip() and not BLOCK_RE.search(body):
+            errors.append(
+                f"{basename}:{did}: 缺少 ```yaml 围栏块（请用 ```yaml ... ``` 包裹债务条目，禁止裸文本静默跳过）"
+            )
 
 
 def serialize_evidence(evidence):
@@ -214,10 +233,12 @@ def main():
         return
 
     blocks = extract_yaml_blocks(text)
-    if not blocks:
-        return  # 无 yaml 块 → no-op（BDD-10 旧格式纯正文）
-
     errors = []
+    check_unfenced_debt_sections(basename, text, errors)
+    if not blocks:
+        if errors:
+            print("\n".join(errors))
+        return  # 无 yaml 块且无无围栏 DEBT 节 → no-op（BDD-10 旧格式纯正文）
     seen_ids = set()
     for i, block in enumerate(blocks, 1):
         try:
