@@ -61,7 +61,9 @@ slices:
     task_id: TAG0052
     branch: task/TAG0052-runtime-vertical-slice
     title: "TAG0052 Wave A：Core 5 实体 + ProfileSpec + SQLite WAL 单事务 Store + 冷却表（BDD-2, BDD-11）"
-    status: pending
+    status: done
+    last_commit: "bda0b8ed"
+    last_verified_at: "2026-12-01"
     depends_on: [S0-v083-stabilization]
     verify_commands:
       - "ruff check agate/"
