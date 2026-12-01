@@ -19,6 +19,12 @@ execution_rules:
   require_verification_before_done: true
   stop_when_all_done: true
   on_blocker: "record_in_ledger_and_stop_cleanly"
+  dynamic_plan_evolution: true
+  efficiency_and_anti_bloat:
+    - "允许根据实测发现动态拆分、合并或修订后续未开始切片，但禁止静默删减已确认的 v0.9.0 核心目标"
+    - "测试与 CI 反臃肿：单切片优先跑受影响的精准测试集（秒级反馈），仅在 Wave 收口或里程碑合并前跑全量回归"
+    - "新增测试坚持高判别力、少冗余夹具、无重复覆盖，不引入拖慢 CI 的重型外部依赖"
+    - "严禁直接 push main；所有代码改动走对应开发分支并推送远端"
 
 slices:
   - id: S0-env-baseline
