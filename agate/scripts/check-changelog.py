@@ -67,10 +67,10 @@ def main():
         sys.stderr.write(f"GATE CHANGELOG: {changelog_file} 无 [Unreleased] 区域\n")
         sys.exit(1)
 
-    # grep -qE "(^|[^0-9])${TASK_ID}( |:|$|,|-)" 的 re 等价：单词边界保护，
-    # 防 TAG0001 被 TAG00012 这类"更长编号任务"的条目误判为匹配（BDD-27 / CL.7）。
+    # 单词边界保护：左侧 (^|[^0-9]) 防 TAG0001 被 TAG00012 这类"更长编号任务"误判（BDD-27 / CL.7）；
+    # 右边界补齐中文/半角常见标点（RM-AG0120：覆盖 （TPV0107）/ TPV0107）/ TPV0107，/ TPV0107：/ TPV0107、/ TPV0107。/ TPV0107.）。
     if re.search(
-        rf"(^|[^0-9]){re.escape(task_id)}( |:|$|,|-)",
+        rf"(^|[^0-9]){re.escape(task_id)}( |:|$|,|-|\)|）|，|：|、|。|\.)",
         unreleased,
         flags=re.M,
     ):

@@ -487,13 +487,75 @@ def _check_exit2_resolution(task_dir):
     return errors
 
 
-def _verdict_hash(verdict_text):
-    """verdict 文件内容 sha256（内容寻址，CRITICAL-1 修复）。
+def _normalize_bdd_token(raw_bdd):
+    """归一化 BDD 标识（如 'BDD-01' / 'BDD-1' → 'BDD-1'，与 derived_concl_ids 口径对齐）。"""
+    s = str(raw_bdd or "").strip()
+    digits = re.sub(r"\D", "", s)
+    return f"BDD-{int(digits)}" if digits else s
 
-    同一 verdict 文件被多次 gate 执行（手动 check-gate P6.5 / verdict commit /
-    P7 commit / CI backstop）重跑时 hash 不变；check-events 按此字段去重轮次计数，
-    同一 verdict 重跑不增轮，真实复核（内容变化）才 +1 轮。
+
+def _evidence_digest_list(task_dir, refs):
+    """计算引用证据文件的规范化内容指纹列表 `[[rel_path, sha256]]`。
+
+    当 P4->P6 真实返工产出新证据文件后，即使同一 BDD 仍为 FAIL，证据指纹变化也会
+    使 verdict_hash 更新，防止多轮同项 FAIL 绕过 check-events 的轮次预算上限（BLOCKER-2）。
     """
+    out = []
+    if not task_dir or not isinstance(refs, list):
+        return out
+    seen_paths = set()
+    for ref in refs:
+        ref_str = str(ref or "").strip()
+        if not ref_str:
+            continue
+        full = resolve_evidence(task_dir, ref_str)
+        if full and os.path.isfile(full):
+            rel = os.path.relpath(full, os.path.realpath(task_dir)).replace("\\", "/")
+            if rel in seen_paths:
+                continue
+            seen_paths.add(rel)
+            try:
+                with open(full, "rb") as fh:
+                    digest = hashlib.sha256(fh.read()).hexdigest()
+            except OSError:
+                digest = "unreadable"
+            out.append([rel, digest])
+        else:
+            out.append([ref_str, "missing"])
+    return sorted(out)
+
+
+def _verdict_hash(verdict_text, status=None, partial=False, criteria=None, task_dir=None):
+    """verdict 内容寻址 sha256（CRITICAL-1 修复 + 非 legacy 实质与证据指纹哈希）。
+
+    - 非 legacy 任务（提供结构化 criteria）：仅对规范化判定实质
+      `{status, partial, criteria: sorted([[norm_bdd, verdict, evidence_digests]])}` 求 sha256，
+      既避免仅调整正文措辞/格式虚增复核轮次，又保证真实返工更新证据后正常递增轮次；
+    - legacy 任务（criteria 为 None）：保持全文 sha256，向后兼容历史账本与测试。
+    """
+    if isinstance(criteria, list) and criteria:
+        norm_criteria = sorted(
+            [
+                [
+                    _normalize_bdd_token(c.get("bdd")),
+                    str(c.get("verdict") or "").strip(),
+                    _evidence_digest_list(task_dir, c.get("evidence")),
+                ]
+                for c in criteria
+                if isinstance(c, dict)
+            ]
+        )
+        payload = json.dumps(
+            {
+                "status": status,
+                "partial": bool(partial),
+                "criteria": norm_criteria,
+            },
+            sort_keys=True,
+            ensure_ascii=True,
+            separators=(",", ":"),
+        )
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
     return hashlib.sha256(verdict_text.encode("utf-8")).hexdigest()
 
 
@@ -664,9 +726,9 @@ def main():
         sys.exit(1)
 
     # 9. 全部通过 → 账本自记 judge_verdict 事件（事件写入收敛单点，BDD-8 R8）
-    #    事件带 verdict_hash（verdict 全文 sha256，内容寻址）：同一 verdict 被
-    #    pre-commit/gate_p65/CI backstop 多次重跑时 hash 相同，check-events 按
-    #    hash 去重轮次，轮次计数 ≈ 真实 judge 复核轮次（CRITICAL-1 修复）
+    #    事件带 verdict_hash（非 legacy 为判定实质+证据指纹 sha256，legacy 为全文 sha256）：
+    #    同一 verdict 被 pre-commit/gate_p65/CI backstop 重跑或仅微调正文措辞时 hash 相同，
+    #    check-events 按 hash 去重轮次；真实返工更新判定或证据时 hash 变化并计入新轮次。
     event = {
         "event": "judge_verdict",
         "phase": "P6.5",
@@ -674,7 +736,13 @@ def main():
         "criteria_total": criteria_total,
         "criteria_passed": criteria_passed,
         "partial": bool(partial),
-        "verdict_hash": _verdict_hash(verdict_text),
+        "verdict_hash": _verdict_hash(
+            verdict_text,
+            status=status,
+            partial=partial,
+            criteria=criteria if _non_legacy else None,
+            task_dir=task_dir if _non_legacy else None,
+        ),
     }
     if _ledger_budget_exhausted(task_dir):
         event["reason"] = "budget_exhausted"

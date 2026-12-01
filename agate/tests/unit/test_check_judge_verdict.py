@@ -784,3 +784,80 @@ def test_rm_ag0091_sections_end_at_closing_tag_exit_0(
 
     result = _run_judge(agate_scripts, python_exe, run_cli, td)
     assert result.returncode == 0, result.output
+
+
+def test_non_legacy_verdict_hash_ignores_prose_formatting_changes(
+    task_dir, agate_scripts, python_exe, run_cli
+):
+    """非 legacy 任务：仅修改 verdict 正文措辞/空行时 verdict_hash 不变（不虚增轮次）；
+    修改 criteria 实质判定时 verdict_hash 变化。"""
+    td = task_dir()
+    _write_judge_fixture(td)
+    (td / "P6-evidence" / "logs").mkdir(parents=True, exist_ok=True)
+    (td / "P6-evidence" / "logs" / "bdd1.log").write_text("ok\n", encoding="utf-8")
+    # 写入 task_created 使其成为非 legacy 任务（level-2）
+    genesis = hashlib.sha256(b"").hexdigest()
+    (td / "gate-events.jsonl").write_text(
+        json.dumps(
+            {
+                "agate_version": "v0.83.4",
+                "contract_level": 2,
+                "event": "task_created",
+                "prev_hash": genesis,
+                "resolver": "agate",
+                "task_id": "T0020",
+                "ts": "2026-10-07T00:00:00.000000Z",
+            },
+            sort_keys=True,
+            ensure_ascii=True,
+            separators=(",", ":"),
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+    def _write_structured_verdict(prose_note, bdd1_verdict="PASS", status="passed"):
+        (td / "P6.5-judge-verdict.md").write_text(
+            f"---\n"
+            f"phase: P6.5\n"
+            f"task_id: T0020\n"
+            f"status: {status}\n"
+            f"partial: false\n"
+            f"criteria:\n"
+            f"  - bdd: BDD-1\n"
+            f"    verdict: {bdd1_verdict}\n"
+            f"    evidence: [P6-evidence/logs/bdd1.log]\n"
+            f"---\n\n"
+            f"## 结论\n\n{prose_note}\n",
+            encoding="utf-8",
+        )
+
+    _write_structured_verdict("初版说明文字")
+    r1 = _run_judge(agate_scripts, python_exe, run_cli, td)
+    assert r1.returncode == 0, r1.output
+
+    # 仅改说明文字与格式，判定实质未变
+    _write_structured_verdict("修订版说明文字\n\n多加了一段格式化备注")
+    r2 = _run_judge(agate_scripts, python_exe, run_cli, td)
+    assert r2.returncode == 0, r2.output
+
+    # 改变实质判定（BDD-1 FAIL + status needs-revision）
+    _write_structured_verdict("实质变化", bdd1_verdict="FAIL", status="needs-revision")
+    r3 = _run_judge(agate_scripts, python_exe, run_cli, td)
+    assert r3.returncode == 0, r3.output
+
+    # 同一 BDD-1 仍为 FAIL，但返工后更新了证据文件内容（BLOCKER-2：必须产出新 hash，防止绕过 ≤2 轮次预算）
+    (td / "P6-evidence" / "logs" / "bdd1.log").write_text("reworked-still-fail\n", encoding="utf-8")
+    _write_structured_verdict("二轮复核仍失败但证据已更新", bdd1_verdict="FAIL", status="needs-revision")
+    r4 = _run_judge(agate_scripts, python_exe, run_cli, td)
+    assert r4.returncode == 0, r4.output
+
+    verdict_events = [
+        json.loads(line)
+        for line in (td / "gate-events.jsonl").read_text(encoding="utf-8").splitlines()
+        if json.loads(line).get("event") == "judge_verdict"
+    ]
+    assert len(verdict_events) == 4
+    assert verdict_events[0]["verdict_hash"] == verdict_events[1]["verdict_hash"]
+    assert verdict_events[2]["verdict_hash"] != verdict_events[0]["verdict_hash"]
+    assert verdict_events[3]["verdict_hash"] != verdict_events[2]["verdict_hash"]
