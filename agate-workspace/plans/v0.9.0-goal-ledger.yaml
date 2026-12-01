@@ -45,7 +45,10 @@ slices:
     task_id: HOTFIX-TPV0107
     branch: fix/tpv0107-v083-stabilization
     title: "独立止血 PR：check-changelog 中文边界(RM-AG0120) + agate-debt-check 无围栏 fail-closed + check-judge-verdict 实质 hash + DSH modelSelection"
-    status: pending
+    status: done
+    last_commit: "a5830d46"
+    last_verified_at: "2026-12-01"
+    pr_status: "ready_for_user_merge"
     depends_on: [S0-env-baseline]
     verify_commands:
       - "ruff check agate/"
