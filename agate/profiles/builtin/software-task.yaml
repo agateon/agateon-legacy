@@ -1,0 +1,16 @@
+# Agateon v0.9.0 M1 Builtin Profile: software-task
+schema_version: "1.0"
+profile_id: "software-task"
+profile_version: "0.9.0-m1"
+policy_version: "1.0"
+description: "Bounded software engineering task execution with isolated Git Worktree and independent deterministic Verifier."
+max_attempts: 2
+cooldown_seconds: 120
+default_verify_timeout_seconds: 120
+candidates:
+  - candidate_id: "primary"
+    adapter_name: "subprocess_cli"
+    model: "primary-default"
+  - candidate_id: "fallback"
+    adapter_name: "subprocess_cli"
+    model: "fallback-default"

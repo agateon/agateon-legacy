@@ -43,3 +43,4 @@ site/node_modules/
 site/.vitepress/dist/
 site/.vitepress/cache/
 site/public/
+.agate-runtime/

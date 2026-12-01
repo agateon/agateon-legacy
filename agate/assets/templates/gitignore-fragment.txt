@@ -31,3 +31,4 @@
 #    再 `!agate-workspace/tasks/` …），或不要忽略父目录。
 !agate-workspace/tasks/**/P6-evidence/**
 !agate-workspace/tasks/**/runs/**
+.agate-runtime/
