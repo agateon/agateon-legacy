@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import os
-import subprocess
-import sys
 from datetime import datetime
 from typing import Callable
 
 from agate.adapters.base import ExecutionAdapter
+from agate.assurance.verifier import DeterministicVerifier
 from agate.core.models import (
     AssuranceRecord,
     CandidateSpec,
@@ -28,6 +27,7 @@ from agate.core.models import (
 from agate.core.states import can_fallback_candidate
 from agate.runtime.cooldown import CooldownManager
 from agate.runtime.store import RuntimeStore, utc_now_iso
+from agate.runtime.worktree import ChangesetAudit, WorkspaceConflictError, WorktreeManager
 
 VerifierCallable = Callable[[Dispatch, WorkUnit, str], AssuranceRecord]
 
@@ -86,6 +86,9 @@ class RuntimeEngine:
         runtime_dir: str,
         adapters: dict[str, ExecutionAdapter] | None = None,
         verifier_fn: VerifierCallable | None = None,
+        repo_dir: str | None = None,
+        deterministic_verifier: DeterministicVerifier | None = None,
+        cleanup_worktrees: bool = True,
     ) -> None:
         self.store = store
         self.runtime_dir = os.path.abspath(runtime_dir)
@@ -96,6 +99,14 @@ class RuntimeEngine:
         self.cooldowns = CooldownManager(store)
         self._adapters: dict[str, ExecutionAdapter] = dict(adapters or {})
         self._verifier_fn = verifier_fn
+        self.deterministic_verifier = deterministic_verifier or DeterministicVerifier()
+        self.repo_dir = os.path.abspath(repo_dir) if repo_dir is not None else None
+        self.worktree_manager = (
+            WorktreeManager(self.repo_dir, self.worktrees_dir)
+            if self.repo_dir is not None
+            else None
+        )
+        self.cleanup_worktrees = cleanup_worktrees
 
     def register_adapter(self, adapter: ExecutionAdapter) -> None:
         self._adapters[adapter.name] = adapter
@@ -108,6 +119,24 @@ class RuntimeEngine:
         if adapter is None:
             raise KeyError(f"未注册的 ExecutionAdapter: {adapter_name}")
         return adapter
+
+    def _maybe_inspect_worktree(
+        self,
+        dispatch: Dispatch,
+        wu: WorkUnit,
+        workdir: str,
+    ) -> ChangesetAudit | None:
+        if (
+            self.worktree_manager is None
+            or not dispatch.base_commit_sha
+            or not os.path.isdir(workdir)
+        ):
+            return None
+        return self.worktree_manager.inspect_changeset(workdir, dispatch.base_commit_sha, wu.scope)
+
+    def _maybe_cleanup_worktree(self, workdir: str) -> None:
+        if self.worktree_manager is not None and self.cleanup_worktrees and os.path.exists(workdir):
+            self.worktree_manager.remove_worktree(workdir)
 
     # ---- Step 1 & 2: Create Task & Plan WorkUnit ----
 
@@ -157,7 +186,7 @@ class RuntimeEngine:
         self.store.create_work_unit(wu)
         return self.store.transition_work_unit(wu_id, "READY", reason="work_unit_planned")
 
-    # ---- Step 3: Dispatch & Fallback Loop (BDD-3, BDD-5) ----
+    # ---- Step 3: Dispatch & Fallback Loop (BDD-3, BDD-5, BDD-8) ----
 
     def execute_work_unit(
         self,
@@ -216,8 +245,13 @@ class RuntimeEngine:
                 if (custom_idempotency_key is not None and rel_idx == 0)
                 else f"idem_{wu_id}_a{attempt_no}_{candidate.candidate_id}"
             )
-            workdir = os.path.join(self.worktrees_dir, dispatch_id)
-            os.makedirs(workdir, exist_ok=True)
+
+            base_commit_sha: str | None = None
+            if self.worktree_manager is not None:
+                workdir, base_commit_sha = self.worktree_manager.create_worktree(dispatch_id)
+            else:
+                workdir = os.path.join(self.worktrees_dir, dispatch_id)
+                os.makedirs(workdir, exist_ok=True)
 
             view_text = render_context_view_markdown(task, wu, profile, candidate, dispatch_id)
             view_path = os.path.join(self.views_dir, f"{dispatch_id}.md")
@@ -259,6 +293,7 @@ class RuntimeEngine:
                 context_view_path=view_path,
                 context_view_sha256=view_sha,
                 worktree_path=workdir,
+                base_commit_sha=base_commit_sha,
             )
 
             # 1. Persist intent BEFORE external launch (BDD-3 prevent duplicate side effects)
@@ -280,6 +315,7 @@ class RuntimeEngine:
                     timeout_seconds=wu.verify_spec.timeout_seconds,
                 )
             except Exception as exc:
+                self._maybe_cleanup_worktree(workdir)
                 last_dispatch = self.store.update_dispatch_state(
                     dispatch_id,
                     "FAILED",
@@ -316,6 +352,7 @@ class RuntimeEngine:
             # Collect execution result
             outcome = adapter.collect(handle.external_ref, workdir)
             if outcome.failure_class is not None:
+                self._maybe_cleanup_worktree(workdir)
                 term_state = "TIMED_OUT" if outcome.failure_class == "timeout" else "FAILED"
                 last_dispatch = self.store.update_dispatch_state(
                     dispatch_id,
@@ -357,14 +394,18 @@ class RuntimeEngine:
                 )
                 return last_dispatch, None
 
-            # Worker execution succeeded -> move to independent verification
+            # Worker execution succeeded -> audit worktree changeset (if git-isolated) & move to verification
+            audit = self._maybe_inspect_worktree(disp, wu, workdir)
             last_dispatch = self.store.update_dispatch_state(
                 dispatch_id,
                 "SUCCEEDED",
                 artifacts=outcome.artifacts,
+                changeset=audit.to_dict() if audit is not None else None,
                 finished=True,
             )
-            assurance = self._run_verification_for_dispatch(last_dispatch, wu, workdir)
+            assurance = self._run_verification_for_dispatch(
+                last_dispatch, wu, workdir, changeset_audit=audit
+            )
             # CRITICAL BDD-5 invariant: If Assurance is FAIL (business/verification failure),
             # NEVER fallback to another candidate model!
             return last_dispatch, assurance
@@ -372,13 +413,14 @@ class RuntimeEngine:
         assert last_dispatch is not None
         return last_dispatch, None
 
-    # ---- Step 4: Independent Verification Hook ----
+    # ---- Step 4: Independent Verification & Controlled Worktree Import (BDD-4, BDD-8, BDD-9) ----
 
     def _run_verification_for_dispatch(
         self,
         dispatch: Dispatch,
         wu: WorkUnit,
         workdir: str,
+        changeset_audit: ChangesetAudit | None = None,
     ) -> AssuranceRecord:
         cur_task = self.store.get_task(wu.task_id)
         if cur_task is not None and cur_task.status in ("READY", "BLOCKED", "FAILED", "COMPLETED"):
@@ -387,15 +429,22 @@ class RuntimeEngine:
         if cur_wu is not None and cur_wu.status in ("DISPATCHED", "RUNNING", "BLOCKED"):
             self.store.transition_work_unit(wu.wu_id, "VERIFYING", reason=f"verify:{dispatch.dispatch_id}")
 
+        seq_no = len(self.store.list_assurance_records(wu.wu_id)) + 1
         try:
             if self._verifier_fn is not None:
                 record = self._verifier_fn(dispatch, wu, workdir)
             else:
-                record = self._default_deterministic_verify(dispatch, wu, workdir)
+                record = self.deterministic_verifier.verify(
+                    dispatch,
+                    wu,
+                    workdir,
+                    changeset_audit=changeset_audit,
+                    seq_no=seq_no,
+                )
         except Exception as exc:
             # Verifier itself crashed -> record UNKNOWN(verifier_crashed), do not rerun worker!
             record = AssuranceRecord(
-                assurance_id=f"assure_{dispatch.dispatch_id}_{len(self.store.list_assurance_records(wu.wu_id)) + 1}",
+                assurance_id=f"assure_{dispatch.dispatch_id}_{seq_no}",
                 wu_id=wu.wu_id,
                 dispatch_id=dispatch.dispatch_id,
                 verdict="UNKNOWN",
@@ -416,13 +465,23 @@ class RuntimeEngine:
 
         self.store.record_assurance(record)
         if record.verdict == "PASS":
+            if self.worktree_manager is not None and changeset_audit is not None:
+                try:
+                    self.worktree_manager.import_changeset_to_main(workdir, changeset_audit)
+                except WorkspaceConflictError:
+                    # Preserve main dirty files & keep worktree for human inspection
+                    self.store.transition_work_unit(wu.wu_id, "BLOCKED", reason="workspace_conflict")
+                    self.store.transition_task(wu.task_id, "BLOCKED", reason="workspace_conflict")
+                    return record
+                self._maybe_cleanup_worktree(workdir)
             self.store.transition_work_unit(wu.wu_id, "SUCCEEDED", reason="assurance_pass")
             self.store.transition_task(wu.task_id, "COMPLETED", reason="all_work_units_succeeded")
         elif record.verdict == "FAIL":
+            self._maybe_cleanup_worktree(workdir)
             self.store.transition_work_unit(wu.wu_id, "FAILED", reason="assurance_fail")
             self.store.transition_task(wu.task_id, "FAILED", reason="assurance_fail")
         else:
-            # UNKNOWN or NEEDS_HUMAN_DECISION
+            # UNKNOWN or NEEDS_HUMAN_DECISION -> keep worktree intact for recovery / inspection
             self.store.transition_work_unit(wu.wu_id, "BLOCKED", reason=f"assurance_{record.verdict.lower()}")
             self.store.transition_task(wu.task_id, "BLOCKED", reason=f"assurance_{record.verdict.lower()}")
         return record
@@ -432,68 +491,16 @@ class RuntimeEngine:
         dispatch: Dispatch,
         wu: WorkUnit,
         workdir: str,
+        changeset_audit: ChangesetAudit | None = None,
     ) -> AssuranceRecord:
-        """Built-in deterministic verifier checking expected outputs and running verify commands."""
-        evidences: list[EvidenceItem] = []
-        all_passed = True
-
-        for rel in wu.expected_outputs:
-            full_path = os.path.join(workdir, rel)
-            exists = os.path.isfile(full_path)
-            sha = ""
-            if exists:
-                with open(full_path, encoding="utf-8", errors="replace") as fh:
-                    sha = lf_normalized_sha256(fh.read())
-            else:
-                all_passed = False
-            evidences.append(
-                EvidenceItem(
-                    kind="artifact_check",
-                    observed_at=utc_now_iso(),
-                    artifact_path=rel,
-                    sha256=sha if exists else None,
-                    detail="present" if exists else "missing_expected_output",
-                )
-            )
-
-        for cmd in wu.verify_spec.commands:
-            try:
-                proc = subprocess.run(
-                    cmd,
-                    shell=True,
-                    cwd=workdir,
-                    capture_output=True,
-                    text=True,
-                    encoding="utf-8",
-                    errors="replace",
-                    timeout=wu.verify_spec.timeout_seconds,
-                )
-            except subprocess.TimeoutExpired as exc:
-                raise RuntimeError(f"verify command timed out: {cmd}") from exc
-            except OSError as exc:
-                raise RuntimeError(f"verify command execution error: {exc}") from exc
-
-            evidences.append(
-                EvidenceItem(
-                    kind="verify_command",
-                    observed_at=utc_now_iso(),
-                    command=cmd,
-                    exit_code=int(proc.returncode),
-                    detail=(proc.stdout + "\n" + proc.stderr).strip()[:300],
-                )
-            )
-            if proc.returncode != 0:
-                all_passed = False
-
+        """Delegate to independent DeterministicVerifier (backward-compatible helper)."""
         seq_no = len(self.store.list_assurance_records(wu.wu_id)) + 1
-        verdict = "PASS" if all_passed else "FAIL"
-        return AssuranceRecord(
-            assurance_id=f"assure_{dispatch.dispatch_id}_{seq_no}",
-            wu_id=wu.wu_id,
-            dispatch_id=dispatch.dispatch_id,
-            verdict=verdict,
-            evidence=evidences,
-            verifier_meta={"independent_process": True, "python_executable": sys.executable},
+        return self.deterministic_verifier.verify(
+            dispatch,
+            wu,
+            workdir,
+            changeset_audit=changeset_audit,
+            seq_no=seq_no,
         )
 
     # ---- Step 5: Crash Recovery & 5-Way UNKNOWN Reconcile (BDD-3, BDD-10) ----
@@ -520,20 +527,27 @@ class RuntimeEngine:
         if latest.status == "SUCCEEDED" and (
             latest_assurance is None or latest_assurance.unknown_reason == "verifier_crashed"
         ):
-            new_assurance = self._run_verification_for_dispatch(latest, wu, workdir)
+            audit = self._maybe_inspect_worktree(latest, wu, workdir)
+            new_assurance = self._run_verification_for_dispatch(
+                latest, wu, workdir, changeset_audit=audit
+            )
             return latest, new_assurance, "rerun_verifier_only"
 
         # Case 2: Crash happened in CREATED->SUBMITTED window with no external_ref
         # -> Check if all expected outputs are already present; if not, side_effect_unverifiable (NO blind retry!)
         if latest.status == "CREATED" and not latest.external_ref:
             if self._all_expected_outputs_exist(wu, workdir):
+                audit = self._maybe_inspect_worktree(latest, wu, workdir)
                 updated = self.store.update_dispatch_state(
                     latest.dispatch_id,
                     "SUCCEEDED",
                     artifacts=list(wu.expected_outputs),
+                    changeset=audit.to_dict() if audit is not None else None,
                     finished=True,
                 )
-                assurance = self._run_verification_for_dispatch(updated, wu, workdir)
+                assurance = self._run_verification_for_dispatch(
+                    updated, wu, workdir, changeset_audit=audit
+                )
                 return updated, assurance, "harvested_artifacts_after_callback_loss"
 
             updated = self.store.update_dispatch_state(
@@ -570,15 +584,20 @@ class RuntimeEngine:
         if poll_res.state == "EXITED":
             outcome = adapter.collect(ext_ref, workdir)
             if outcome.failure_class is None and (poll_res.exit_code == 0 or outcome.exit_code == 0):
+                audit = self._maybe_inspect_worktree(latest, wu, workdir)
                 updated = self.store.update_dispatch_state(
                     latest.dispatch_id,
                     "SUCCEEDED",
                     artifacts=outcome.artifacts,
+                    changeset=audit.to_dict() if audit is not None else None,
                     finished=True,
                 )
-                assurance = self._run_verification_for_dispatch(updated, wu, workdir)
+                assurance = self._run_verification_for_dispatch(
+                    updated, wu, workdir, changeset_audit=audit
+                )
                 return updated, assurance, "reconciled_exited_process_and_verified"
 
+            self._maybe_cleanup_worktree(workdir)
             updated = self.store.update_dispatch_state(
                 latest.dispatch_id,
                 "FAILED",
@@ -599,6 +618,7 @@ class RuntimeEngine:
             if caps.supports_cancel:
                 cancel_res = adapter.cancel(ext_ref)
                 if cancel_res.cancelled:
+                    self._maybe_cleanup_worktree(workdir)
                     updated = self.store.update_dispatch_state(
                         latest.dispatch_id,
                         "TIMED_OUT",
@@ -642,13 +662,17 @@ class RuntimeEngine:
         if poll_res.state == "UNKNOWN":
             if self._all_expected_outputs_exist(wu, workdir):
                 outcome = adapter.collect(ext_ref, workdir)
+                audit = self._maybe_inspect_worktree(latest, wu, workdir)
                 updated = self.store.update_dispatch_state(
                     latest.dispatch_id,
                     "SUCCEEDED",
                     artifacts=outcome.artifacts or list(wu.expected_outputs),
+                    changeset=audit.to_dict() if audit is not None else None,
                     finished=True,
                 )
-                assurance = self._run_verification_for_dispatch(updated, wu, workdir)
+                assurance = self._run_verification_for_dispatch(
+                    updated, wu, workdir, changeset_audit=audit
+                )
                 return updated, assurance, "harvested_artifacts_after_callback_loss"
 
             updated = self.store.update_dispatch_state(

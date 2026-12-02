@@ -114,7 +114,8 @@ slices:
     task_id: TAG0052
     branch: task/TAG0052-runtime-vertical-slice
     title: "TAG0052 Wave C：Git Worktree 隔离 + 变更集边界检查 + 独立确定性 Verifier（BDD-4, BDD-8, BDD-9）"
-    status: pending
+    status: done
+    last_verified_at: "2026-12-02"
     depends_on: [M1-W2b-preflight-lease-ci]
     verify_commands:
       - "ruff check agate/"

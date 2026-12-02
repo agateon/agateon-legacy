@@ -777,6 +777,7 @@ _KNOWN_AGATE_TOP = {
     "UPGRADING.md",
     "WORKFLOW.md",
     "adapters",
+    "assurance",
     "adr.md",
     "assets",
     "core",

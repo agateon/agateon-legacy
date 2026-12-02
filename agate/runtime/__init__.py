@@ -1,4 +1,4 @@
-"""Agateon v0.9.0 Runtime Persistence, Cooldown, Lease Lock, and Lifecycle Engine."""
+"""Agateon v0.9.0 Runtime Persistence, Cooldown, Lease Lock, Worktree, and Lifecycle Engine."""
 
 from __future__ import annotations
 
@@ -12,10 +12,18 @@ from agate.runtime.lease_lock import (
     resolve_stable_lock_dir,
 )
 from agate.runtime.store import SCHEMA_VERSION, DuplicateIdempotencyKeyError, RuntimeStore
+from agate.runtime.worktree import (
+    ChangesetAudit,
+    WorkspaceConflictError,
+    WorktreeError,
+    WorktreeManager,
+    normalize_rel_path,
+)
 
 __all__ = [
     "SCHEMA_VERSION",
     "AutopilotLeaseLock",
+    "ChangesetAudit",
     "CooldownEntry",
     "CooldownManager",
     "DuplicateIdempotencyKeyError",
@@ -24,6 +32,10 @@ __all__ = [
     "LeaseRecord",
     "RuntimeEngine",
     "RuntimeStore",
+    "WorkspaceConflictError",
+    "WorktreeError",
+    "WorktreeManager",
+    "normalize_rel_path",
     "render_context_view_markdown",
     "resolve_stable_lock_dir",
 ]
