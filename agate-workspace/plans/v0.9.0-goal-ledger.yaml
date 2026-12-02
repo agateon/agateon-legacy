@@ -199,7 +199,8 @@ slices:
     task_id: TAG0054
     branch: task/TAG0054-harnesses-and-surfaces
     title: "TAG0054 Wave 2：基于同一 RuntimeEngine 的本地 HTTP API 与 MCP Server（agate/interfaces/ + 更新 _KNOWN_AGATE_TOP）"
-    status: pending
+    status: done
+    last_verified_at: "2026-12-02"
     depends_on: [M3-W1-harness-adapters-dsh]
     verify_commands:
       - "ruff check agate/"

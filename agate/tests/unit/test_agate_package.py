@@ -781,6 +781,7 @@ _KNOWN_AGATE_TOP = {
     "adr.md",
     "assets",
     "core",
+    "interfaces",
     "dispatch-protocol.md",
     "git-integration.md",
     "loop-orchestration.md",
