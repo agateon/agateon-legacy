@@ -10,7 +10,7 @@
 ## 仓库四块
 
 - `<仓库根>/`：开发资料（README / CHANGELOG / docs/ / archived/）+ 本文件。**开发 checkout**——改动走分支 + PR；**worktree 是隔离选择而非必需**（见下方「改动通道」）
-- `agate/`：协议本体。改它触发 SELF-GATE（见下）。**运行时稳定版来自 `~/.agate/current/agate/`**（版本管理布局，与开发 checkout 解耦，见「本机稳定版布局」）
+- `agate/`：协议本体与 v0.9.0 控制面运行时内核（`agate/{core,profiles,runtime,adapters,assurance,interfaces}` 及 `agate/scripts/agate-rt.py`，详见 `docs/guides/v0.9.0-runtime-guide.md`）。改它触发 SELF-GATE（见下）。**运行时稳定版来自 `~/.agate/current/agate/`**（版本管理布局，与开发 checkout 解耦，见「本机稳定版布局」）
 - `agate-workspace/`：任务数据（tasks/、roadmap/、debt/、reviews/ 等）。roadmap 回写 `done` 是 P8 gate 硬校验（RM-AG0043）
 - `site/`：产品 Web 层（VitePress 站点源码：首页/博客）。属于产品对外内容，**在协议 gate 治理之外**——改它不触发 SELF-GATE，detect-docs-only 视其改动为 docs-only（跳过全量 pytest/shellcheck）。唯一硬校验 = `npm run build` 通过。品牌唯一权威源在 `docs/brand/`，`site/public/` 是构建快照（`npm run sync:brand` + `sync-covers.mjs` 生成，不入库；博客封面同步到 `public/covers/` 供列表页引用）。**接博客任务先读**：文档索引 `site/guides/README.md`，机械流程见 `site/guides/CONTRIBUTING.md`，质量标准见 `site/guides/BLOG-STANDARDS.md`（发布前必须过独立评审）
 

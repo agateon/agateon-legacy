@@ -61,6 +61,11 @@ CHECK 17 在 CI 侧作补充（1 → ERROR，2 → WARNING），但**不是可�
 
 ### 新增
 
+- **v0.9.0 M4 历史只读导入、TPV0107 反向回归与文档体系终态治理（TAG0055）**：
+  新增 `LegacyWorkspaceImporter` 与 `agate-rt.py import-legacy`（只读导入 44 个历史任务目录与 473 条账本事件，零改写历史磁盘文件），
+  落地 `TPV0104`/`TPV0105`/`TPV0107` 反向回归测试套件，新增 [`docs/guides/v0.9.0-runtime-guide.md`](docs/guides/v0.9.0-runtime-guide.md) 运行时与迁移回滚指南，
+  同步更新 `README.md`、`README.zh-CN.md`、`AGENTS.md`、`docs/guides/project-map.md` 并将过时设计草案归档至 `archived/design-notes-2026-09/`。
+
 - **v0.9.0 M3 多 Harness 适配器与本地 HTTP/MCP/Web UI 产品面（TAG0054）**：
   新增 `DshAdapter`（`dsh acp --headless` + 原生 Cordis 控制面插件桥接与契约校验）、`ClaudeCodeAdapter`、`CodexCliAdapter`、`OpenCodeAdapter` 及命令流观测器 `CmdStreamObserver`，
   并基于同一 `RuntimeEngine` 提供本地控制面 HTTP API（`LocalRuntimeHttpServer`）、JSON-RPC 2.0 MCP Server（`AgateMcpServer`）与独立本地 Web UI 仪表盘（任务时间线、WorkUnit/Evidence 视图与人类介入收件箱）。

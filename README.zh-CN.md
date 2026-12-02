@@ -16,7 +16,7 @@
 
 ## Agateon 是什么？
 
-Agateon 是一套面向软件工程任务的文档 + 脚本编排协议。没有运行时、没有守护进程、没有构建步骤——只是一组 Markdown 协议文件加 gate 检查脚本，任何编码 Agent 都能读取并运行。单个编排 Agent（orchestrator）从不亲自写代码。它通过八个阶段派发专职 subagent（P1 需求 → P2 设计 → P3 测试先行 → P4 实现 → P5 验证 → P6 验收 → P7 一致性 → P8 发布），外加 P6 与 P7 之间一道强制的独立裁判关卡（P6.5）——由 fresh context 的 judge 逐条重验全部验收标准。每阶段结束后、状态机推进前，都必须通过一次客观的 gate 检查。状态落盘到版本化 Markdown（外加 append-only 的 `gate-events.jsonl` 事件账本），进度在崩溃后得以存活，且可供人审计。
+Agateon 是一套 **Intent-to-Outcome 有状态控制面运行时（Control-Plane Runtime）与 AI Agent 编排协议** （详见 [`docs/guides/v0.9.0-runtime-guide.md`](docs/guides/v0.9.0-runtime-guide.md)）。它既提供零重型依赖的 Python + SQLite WAL 控制面运行时内核（`agate/scripts/agate-rt.py`、独立 Git Worktree 执行隔离、独立四态确定性与语义 Verifier、多 WorkUnit 无冲突并发调度、DSH/Claude Code/Codex/OpenCode 多适配器以及本地 HTTP API / MCP / Web UI），同时完整兼容零基础设施的 `P0–P8` + `P6.5` Markdown 协议与 gate 检查脚本。单个编排 Agent（orchestrator）从不亲自写代码。它通过八个阶段派发专职 subagent（P1 需求 → P2 设计 → P3 测试先行 → P4 实现 → P5 验证 → P6 验收 → P7 一致性 → P8 发布），外加 P6 与 P7 之间一道强制的独立裁判关卡（P6.5）——由 fresh context 的 judge 逐条重验全部验收标准。每阶段结束后、状态机推进前，都必须通过一次客观的 gate 检查。状态落盘到版本化 Markdown（外加 append-only 的 `gate-events.jsonl` 事件账本），进度在崩溃后得以存活，且可供人审计。
 
 ## 为什么用 Agateon？
 
