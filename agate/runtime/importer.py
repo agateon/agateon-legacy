@@ -42,7 +42,7 @@ class LegacyImportSummary:
 def _map_legacy_phase_to_v09_status(phase: str, raw_status: str) -> str:
     st_low = raw_status.strip().lower()
     ph_up = phase.strip().upper()
-    if st_low in ("done", "completed", "merged", "released") or ph_up in ("READY", "DONE", "COMPLETED"):
+    if st_low in ("done", "complete", "completed", "merged", "released") or ph_up in ("READY", "DONE", "COMPLETED"):
         return "COMPLETED"
     if st_low in ("blocked", "waiting"):
         return "BLOCKED"

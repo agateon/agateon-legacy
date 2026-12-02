@@ -10,7 +10,7 @@
 
 ## 1. 这是什么
 
-Agateon（原 agate，2026-08 改名，意为 "agent gates on"）是 **Intent-to-Outcome 控制面运行时（`agate/{core,profiles,runtime,adapters,assurance,interfaces}` + `agate-rt.py`）与文档/脚本型 AI Agent 编排协议**（v0.9.0 运行时权威指南见 `docs/guides/v0.9.0-runtime-guide.md`）。在传统协议模式下，主 Agent主 Agent
+Agateon（原 agate，2026-08 改名，意为 "agent gates on"）是 **Intent-to-Outcome 控制面运行时（`agate/{core,profiles,runtime,adapters,assurance,interfaces}` + `agate-rt.py`）与文档/脚本型 AI Agent 编排协议**（v0.9.0 运行时权威指南见 `docs/guides/v0.9.0-runtime-guide.md`）。在传统协议模式下，主 Agent
 把每个阶段派发给独立上下文的 subagent，每阶段之后跑一次客观 gate（exit code / git 状态 /
 BDD 计数），状态机才前进；状态全部落盘到版本控制下的 Markdown。
 
