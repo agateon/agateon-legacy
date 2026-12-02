@@ -128,7 +128,9 @@ slices:
     task_id: TAG0052
     branch: task/TAG0052-runtime-vertical-slice
     title: "TAG0052 Wave D：agate-rt.py 薄 CLI + 只读哈希链导出 + M1 文档对齐 + 远端 6 项 CI 全绿 + 独立专家评审合入 main（BDD-1, BDD-6, BDD-7）"
-    status: pending
+    status: done
+    last_commit: "798c047b"
+    last_verified_at: "2026-12-02"
     depends_on: [M1-W3-worktree-verifier]
     requires_independent_review: true
     verify_commands:
