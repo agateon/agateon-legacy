@@ -30,6 +30,8 @@ from agate.core.models import (  # noqa: E402
     VerifySpec,
     canonical_json,
 )
+from agate.interfaces.http_api import LocalRuntimeHttpServer, RuntimeHttpController  # noqa: E402
+from agate.interfaces.mcp_server import AgateMcpServer  # noqa: E402
 from agate.profiles.loader import load_builtin_profile, load_profile_from_file  # noqa: E402
 from agate.runtime.engine import RuntimeEngine  # noqa: E402
 from agate.runtime.exporter import export_task_ledger  # noqa: E402
@@ -387,6 +389,12 @@ def build_parser() -> argparse.ArgumentParser:
     c_st = sub.add_parser("status", help="Show Task, WorkUnits, and event summary")
     c_st.add_argument("--task-id", required=True)
 
+    c_http = sub.add_parser("serve-http", help="Start local HTTP API and standalone Web UI server")
+    c_http.add_argument("--host", default="127.0.0.1")
+    c_http.add_argument("--port", type=int, default=8765)
+
+    sub.add_parser("serve-mcp", help="Run JSON-RPC 2.0 MCP Server over stdio")
+
     return p
 
 
@@ -417,6 +425,19 @@ def main(argv: list[str] | None = None) -> int:
             out = _cmd_export_ledger(args, store)
         elif args.cmd == "status":
             out = _cmd_status(args, store)
+        elif args.cmd == "serve-http":
+            ctrl = RuntimeHttpController(engine)
+            srv = LocalRuntimeHttpServer(ctrl, host=args.host, port=int(args.port))
+            url = srv.start_in_background()
+            sys.stdout.write(canonical_json({"ok": True, "command": "serve-http", "url": url}) + "\n")
+            sys.stdout.flush()
+            srv._thread.join()  # type: ignore[union-attr]
+            return 0
+        elif args.cmd == "serve-mcp":
+            ctrl = RuntimeHttpController(engine)
+            mcp = AgateMcpServer(ctrl)
+            mcp.serve_stdio()
+            return 0
         else:
             raise ValueError(f"未知命令: {args.cmd}")
         sys.stdout.write(canonical_json(out) + "\n")

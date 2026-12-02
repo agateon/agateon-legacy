@@ -61,6 +61,10 @@ CHECK 17 在 CI 侧作补充（1 → ERROR，2 → WARNING），但**不是可�
 
 ### 新增
 
+- **v0.9.0 M3 多 Harness 适配器与本地 HTTP/MCP/Web UI 产品面（TAG0054）**：
+  新增 `DshAdapter`（`dsh acp --headless` + 原生 Cordis 控制面插件桥接与契约校验）、`ClaudeCodeAdapter`、`CodexCliAdapter`、`OpenCodeAdapter` 及命令流观测器 `CmdStreamObserver`，
+  并基于同一 `RuntimeEngine` 提供本地控制面 HTTP API（`LocalRuntimeHttpServer`）、JSON-RPC 2.0 MCP Server（`AgateMcpServer`）与独立本地 Web UI 仪表盘（任务时间线、WorkUnit/Evidence 视图与人类介入收件箱）。
+
 - **v0.9.0 M2 自主履约闭环（TAG0053）**：
   新增第一等 `Claim` 模型与三级范围变更分类器（`LOCAL_ADJUSTMENT` / `REPLAN_REQUIRED` / `HUMAN_APPROVAL_REQUIRED`），
   提供 `general-task`、`research-evidence`、`software-task` 三套内置 Profile 与 `compose_profiles` 多 Profile 组合冲突检测器，

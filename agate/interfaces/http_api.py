@@ -19,7 +19,7 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 from agate.core.claims import Claim
 from agate.core.models import (
@@ -30,6 +30,7 @@ from agate.core.models import (
     VerifySpec,
     canonical_json,
 )
+from agate.interfaces.web_ui import render_task_dashboard_html
 from agate.profiles.composer import resolve_and_compose_profiles
 from agate.runtime.attention import HumanAttentionQueue
 from agate.runtime.engine import RuntimeEngine
@@ -62,6 +63,30 @@ class RuntimeHttpController:
         try:
             if method == "GET" and parts == ["api", "v1", "health"]:
                 return 200, {"ok": True, "service": "agateon-runtime-api", "version": "0.9.0"}
+
+            if method == "GET" and (
+                parts == []
+                or parts == ["ui"]
+                or (len(parts) == 3 and parts[:2] == ["ui", "tasks"])
+            ):
+                qs = parse_qs(parsed.query)
+                tid = (
+                    parts[2]
+                    if len(parts) == 3
+                    else (qs.get("task_id", [""])[0] or self._first_task_id())
+                )
+                if not tid:
+                    return 200, {
+                        "ok": True,
+                        "_content_type": "text/html; charset=utf-8",
+                        "_html": "<!DOCTYPE html><html><body><h1>Agateon v0.9.0 Control Plane</h1><p>No active tasks.</p></body></html>",
+                    }
+                snap = self.get_task_snapshot(tid)
+                return 200, {
+                    "ok": True,
+                    "_content_type": "text/html; charset=utf-8",
+                    "_html": render_task_dashboard_html(snap),
+                }
 
             if method == "POST" and parts == ["api", "v1", "tasks"]:
                 return 201, self._create_task(payload)
@@ -296,6 +321,11 @@ class RuntimeHttpController:
             "verdict": rec.verdict if rec else None,
         }
 
+    def _first_task_id(self) -> str:
+        cur = self.store._conn.execute("SELECT task_id FROM tasks ORDER BY created_at DESC LIMIT 1")
+        row = cur.fetchone()
+        return str(row["task_id"]) if row is not None else ""
+
     def _resolve_attention(self, wu_id: str, data: dict[str, Any]) -> dict[str, Any]:
         decision = str(data.get("decision") or "").strip().upper()
         note = str(data.get("operator_note") or "")
@@ -334,9 +364,14 @@ class LocalRuntimeHttpServer:
                         pass
                 with lock:
                     status, resp = ctrl.handle_request(method, self.path, body)
-                body_bytes = canonical_json(resp).encode("utf-8")
+                if isinstance(resp, dict) and "_html" in resp:
+                    ctype = str(resp.get("_content_type") or "text/html; charset=utf-8")
+                    body_bytes = str(resp["_html"]).encode("utf-8")
+                else:
+                    ctype = "application/json; charset=utf-8"
+                    body_bytes = canonical_json(resp).encode("utf-8")
                 self.send_response(status)
-                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Type", ctype)
                 self.send_header("Content-Length", str(len(body_bytes)))
                 self.end_headers()
                 self.wfile.write(body_bytes)
