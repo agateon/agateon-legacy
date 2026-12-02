@@ -1,5 +1,5 @@
-# Agateon v0.9.0 长期自动演进计划账本（Plan Ledger v3）
-# 模式：固定 Goal Prompt + 动态计划账本 + 独立专家评审闸门 + 客观验证（Anthropic Long-Running Harness / Ralph Loop）
+# Agateon v0.9.0 长期自动演进计划账本（Plan Ledger v3.1）
+# 模式：固定 Goal Prompt + 动态计划账本 + 独立专家评审闸门 + 客观验证
 
 schema_version: 3
 goal_id: agateon-v0.9.0-full
@@ -27,7 +27,7 @@ execution_rules:
   independent_expert_review_policy:
     - "绝不自证：凡涉及架构里程碑收口（M1/M2/M3/M4 合并 main）或关键状态机/安全/恢复契约变更，必须派发独立专家子代理（invoke_subagent，fresh context）进行对抗性审查与独立测试复验"
     - "独立专家只读边界（防权限弹窗）：独立专家子代理仅克隆公开仓库、只读审查 diff 与设计契约、在独立临时目录跑 ruff/pytest/consistency 与对抗边界探测，绝不执行 git push 或外部写 API"
-    - "多专家按需分工：复杂里程碑可按需分别引入架构/恢复专家、安全/隔离专家、测试判别力专家，按四级问题分流收敛，避免无意义拉扯"
+    - "多专家按需分工：复杂里程碑可按需分别引入架构/恢复专家、安全/隔离专家、测试判别力专家，按四级问题分流收敛"
 
   # 架构务实重写与测试/CI 同步适配
   architectural_pragmatism:
@@ -38,57 +38,19 @@ execution_rules:
   # 四级问题分流（抓主要矛盾，杜绝文书内耗）
   issue_triage_levels:
     P0_urgent: "架构缺陷、功能错误、数据损坏、安全漏洞、崩溃恢复失效、CI/测试阻断 -> 立即修复，阻断合并"
-    P1_important: "核心边界遗漏、跨平台(Windows/Linux)兼容、主活文档与实现严重失配 -> 当前里程碑内修复"
+    P1_important: "核心边界遗漏、跨平台(Windows/Linux)兼容、活跃文档与真实代码/结构严重失配 -> 当前里程碑内修复"
     P2_normal: "次要性能优化、非核心边缘体验 -> 登记到账本后续迭代，不阻塞当前里程碑"
     P3_other: "措辞润色、标点统一、表格微调等文书细枝末节 -> 直接忽略，零返工轮次"
 
-# 全仓动态文档治理清单（2026-12-02 全仓实测盘点，随代码实现持续演进）
+# 结果导向的动态文档治理原则（不框死在 v0.8x 的旧文件名单上）
 document_governance:
-  source_of_truth: "以最终代码实现与实跑结果为准，文档必须反向对齐实现，不得让文档拖住架构升级"
-  living_docs_matrix:
-    root_entrypoints:
-      - "README.md"
-      - "README.zh-CN.md"
-      - "AGENTS.md"
-      - "CLAUDE.md"
-      - "SELF-GATE.md"
-      - "CHANGELOG.md"
-    protocol_and_runtime_docs:
-      - "agate/AGENTS.md"
-      - "agate/WORKFLOW.md"
-      - "agate/SETUP.md"
-      - "agate/UPGRADING.md"
-      - "agate/LIMITATIONS.md"
-      - "agate/CONTEXT.md"
-      - "agate/dispatch-protocol.md"
-      - "agate/platform-notes.md"
-      - "agate/state-machine.md"
-      - "agate/orchestrator-template.md"
-      - "agate/role-system.md"
-      - "agate/git-integration.md"
-      - "agate/loop-orchestration.md"
-      - "agate/adr.md"
-    scripts_and_tests_docs:
-      - "agate/scripts/README.md"
-      - "agate/tests/README.md"
-      - "agate/tests/ENV-SENSITIVE-TESTS.md"
-    developer_maps_and_guides:
-      - "docs/guides/project-map.md"
-      - "docs/guides/doc-freshness-guide.md"
-      - "docs/guides/ci-docs-only-playbook.md"
-      - "docs/guides/worktree-dogfooding-guide.md"
-      - "docs/agents/knowledge-index.md"
-      - "agate-workspace/agents/CODE-MAP.md"
-    product_site_entrypoints:
-      - "site/index.md"
-      - "site/zh/index.md"
-  archive_targets:
-    target_dir: "archived/v0.8x-legacy-docs/"
-    policy: "凡被 v0.9.0 新架构取代、必然漂移的旧设计草案、旧编排计划（如 agate-workspace/plans/agate-dispatch-orchestration-20260815.md 及过时 docs/design-notes/）直接迁入 archived/ 存档，保持活跃目录干净"
-  frozen_history_do_not_edit:
-    - "agate-workspace/tasks/TAG0001..TAG0051 历史证据与账本"
-    - "docs/reviews/ 与 agate-workspace/reviews/ 历史评审快照"
-    - "site/blog/ 与 site/zh/blog/ 已发布历史博客"
+  core_invariant: "仓库活跃区中的文档体系（目录结构、文档数量、内容与示例）必须与最终项目的真实状态 100% 保持一致：没有幽灵旧文档，也没有新能力缺文档。"
+  how_to_evolve:
+    - "不被现有 v0.8x 文档目录结构束缚：随着 v0.9.0 新架构落地，文档结构应随项目真实形态自然重组"
+    - "该新建的新建（如 Runtime 架构、CLI、Profile、Adapter、API/MCP、本地 UI 指南）"
+    - "该重写或合并的直接重写/合并，以最终代码实现为唯一权威源"
+    - "与新形态不再匹配、必然漂移的旧文档直接迁入 archived/ 存档，不留僵尸文件"
+    - "历史不可变资产（历史任务证据 TAG0001..TAG0051、历史评审快照、已发布历史博客）保持冻结不改"
 
 slices:
   - id: S0-env-baseline
@@ -161,7 +123,7 @@ slices:
     milestone: M1
     task_id: TAG0052
     branch: task/TAG0052-runtime-vertical-slice
-    title: "TAG0052 Wave D：agate-rt.py 薄 CLI + 只读哈希链导出 + M1 活文档同步 + 独立专家对抗评审 + 静默合入 main（BDD-1, BDD-6, BDD-7）"
+    title: "TAG0052 Wave D：agate-rt.py 薄 CLI + 只读哈希链导出 + M1 文档与实现对齐 + 独立专家对抗评审 + 静默合入 main（BDD-1, BDD-6, BDD-7）"
     status: pending
     depends_on: [M1-W3-worktree-verifier]
     requires_independent_review: true
@@ -169,7 +131,7 @@ slices:
       - "ruff check agate/"
       - "python3 agate/scripts/check-protocol-consistency.py --strict-errors-only"
       - "python3 -m pytest agate/tests/unit/test_runtime_core_store.py agate/tests/unit/test_runtime_engine.py agate/tests/integration/test_runtime_adapters.py agate/tests/integration/test_runtime_worktree_verifier.py agate/tests/integration/test_runtime_e2e.py -q"
-    notes: "收口时同步更新 scripts/README.md、docs/guides/project-map.md、agate-workspace/agents/CODE-MAP.md 等受影响活文档；必须派发独立专家子代理评审通过后合入远端 main。"
+    notes: "收口时按 M1 实际形态更新/新建必要文档，派发独立专家评审通过后静默合入远端 main。"
 
   - id: M2-TAG0053-autonomous-loop
     milestone: M2
@@ -182,7 +144,7 @@ slices:
     verify_commands:
       - "ruff check agate/"
       - "python3 agate/scripts/check-protocol-consistency.py --strict-errors-only"
-    notes: "进入时动态拆细为 2-3 个可控子切片；全新架构实现优先，同步更新受影响活文档与不兼容旧测试，并经独立专家评审后合入 main。"
+    notes: "进入时动态拆细为 2-3 个可控子切片；全新架构实现优先，同步调整不兼容旧测试/CI 与文档结构，经独立专家评审后合入 main。"
 
   - id: M3-TAG0054-harnesses-surfaces
     milestone: M3
@@ -195,17 +157,17 @@ slices:
     verify_commands:
       - "ruff check agate/"
       - "python3 agate/scripts/check-protocol-consistency.py --strict-errors-only"
-    notes: "进入时动态拆细为后端 API/MCP + 适配器 + 本地 Web UI 子切片；复用 RuntimeEngine，经独立专家评审后合入 main。"
+    notes: "进入时动态拆细子切片；复用 RuntimeEngine，经独立专家评审后合入 main。"
 
   - id: M4-TAG0055-compat-docs-archive-release
     milestone: M4
     task_id: TAG0055
     branch: task/TAG0055-compat-and-release
-    title: "TAG0055：历史任务只读导入 + 漂移旧文档归档(archived/) + 全仓活文档矩阵终态对齐 + 独立专家总审合入 main → v0.9.0 READY"
+    title: "TAG0055：历史任务只读导入 + 过时文档归档(archived/) + 文档体系按最终项目形态重组对齐 + 独立专家总审合入 main → v0.9.0 READY"
     status: pending
     depends_on: [M3-TAG0054-harnesses-surfaces]
     requires_independent_review: true
     verify_commands:
       - "ruff check agate/"
       - "python3 agate/scripts/check-protocol-consistency.py --strict-errors-only"
-    notes: "对照 document_governance.living_docs_matrix 全面校准所有活跃文档与实现一致，归档必然漂移的旧文档，经独立专家总审与 CI 全绿后合入 main，达 v0.9.0 READY。"
+    notes: "以最终 v0.9.0 项目真实形态为准重组、新建、更新并归档文档（不固守旧目录结构），经独立专家总审与 CI 全绿后合入 main，达 v0.9.0 READY。"
