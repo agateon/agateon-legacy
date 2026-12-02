@@ -749,3 +749,44 @@ def test_evidence_note_only_entry_accepted(agate_scripts, python_exe, run_cli, t
     assert result.returncode == 0, (
         f"只含 note 的 evidence 属既有可接受形态（BDD-11 夹具同形），不应被拒:\n{result.output}"
     )
+
+
+def test_unfenced_debt_section_fails_closed(agate_scripts, python_exe, run_cli, tmp_path):
+    """含非空正文但缺少 ```yaml 围栏的 `## DEBTxxxx` 节必须经 check-debt.py 端到端 fail-closed（exit 1），
+    且在合法围栏块与无围栏节混合共存时同样拦截。"""
+    debt_file = tmp_path / "tech-debt.md"
+    debt_file.write_text(
+        "# Tech Debt\n\n## DEBT0023 裸文本未加围栏\n\nid: DEBT0023\nstatus: open\n",
+        encoding="utf-8",
+    )
+    res = _run_check_debt(agate_scripts, python_exe, run_cli, str(debt_file))
+    assert res.returncode == 1, res.output
+    assert "DEBT0023" in res.stderr and "缺少 ```yaml 围栏块" in res.stderr, res.stderr
+
+    # 混合场景：DEBT0001 合法围栏 + DEBT0024 缺围栏 → 仍须 exit 1 报出 DEBT0024
+    mixed_file = tmp_path / "tech-debt-mixed.md"
+    mixed_file.write_text(
+        "# Tech Debt\n\n"
+        "## DEBT0001\n\n"
+        "```yaml\n"
+        "id: DEBT0001\n"
+        "category: technical\n"
+        "title: 合法条目\n"
+        "status: open\n"
+        "priority: high\n"
+        "evidence:\n"
+        "  - note: 证据说明\n"
+        "impact: 影响\n"
+        "recommendation: 建议\n"
+        "closure_criteria:\n"
+        "  - 关单条件\n"
+        "source: review\n"
+        "created_at: 2026-12-01\n"
+        "```\n\n"
+        "## DEBT0024 混合文件中漏写围栏\n\n"
+        "id: DEBT0024\nstatus: open\n",
+        encoding="utf-8",
+    )
+    res_mixed = _run_check_debt(agate_scripts, python_exe, run_cli, str(mixed_file))
+    assert res_mixed.returncode == 1, res_mixed.output
+    assert "DEBT0024" in res_mixed.stderr and "缺少 ```yaml 围栏块" in res_mixed.stderr, res_mixed.stderr

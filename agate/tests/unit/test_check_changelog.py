@@ -112,3 +112,29 @@ def test_cl_8_bdd_27_no_short_prefix_matching_exit_0(
 
     result = _run_changelog(agate_scripts, python_exe, run_cli, repo, "TAG0001")
     assert result.returncode == 0
+
+
+@pytest.mark.parametrize(
+    "line,expected_rc",
+    [
+        ("- 修复中文括号体例（TPV0107）\n", 0),
+        ("- 修复半角括号体例(TPV0107)\n", 0),
+        ("- TPV0107，补充说明\n", 0),
+        ("- TPV0107：中文冒号\n", 0),
+        ("- 涉及 TPV0107、TPV0108\n", 0),
+        ("- 详见 TPV0107。\n", 0),
+        ("- 详见 TPV0107.\n", 0),
+        ("- TPV01070: 更长编号不得误命中\n", 1),
+    ],
+)
+def test_rm_ag0120_cjk_and_ascii_right_boundary(
+    git_repo, agate_scripts, python_exe, run_cli, line, expected_rc
+):
+    """RM-AG0120: 右边界兼容中文/半角常见标点，同时保留更长任务 ID 误命中防护。"""
+    repo = git_repo.path
+    (repo / "CHANGELOG.md").write_text(
+        f"## [Unreleased]\n\n### Fixed\n{line}",
+        encoding="utf-8",
+    )
+    result = _run_changelog(agate_scripts, python_exe, run_cli, repo, "TPV0107")
+    assert result.returncode == expected_rc, result.output

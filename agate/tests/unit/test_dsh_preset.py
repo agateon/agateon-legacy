@@ -944,3 +944,14 @@ def test_preset_does_not_author_removed_list_agents_subpath(agate_root):
     assert re.search(r"name:\s+'@deepseek-ai/dsh-tool-subagent-control'\s*$", block, re.MULTILINE), (
         "根入口 tool-subagent-control 须保留（list_agents 由它注册）"
     )
+
+
+def test_preset_tool_subagent_enables_model_selection(agate_root):
+    """`tool-subagent` 须显式开启 `modelSelection: true` 与 `modelDiscovery: true`，
+    确保 DSH 原生 subagent 支持分阶段动态选模（TPV0107 复盘修复）。"""
+    rows = _load_rows(agate_root)
+    delegation = next(p for p in rows if p.get("id") == "delegation")
+    subagent_row = next(c for c in delegation["config"] if c.get("id") == "tool-subagent")
+    cfg = subagent_row.get("config", {})
+    assert cfg.get("modelSelection") is True, f"tool-subagent 缺 modelSelection: true（实际 {cfg!r}）"
+    assert cfg.get("modelDiscovery") is True, f"tool-subagent 缺 modelDiscovery: true（实际 {cfg!r}）"
