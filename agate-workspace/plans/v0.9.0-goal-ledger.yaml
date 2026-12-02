@@ -181,15 +181,44 @@ slices:
       - "python3 agate/scripts/check-protocol-consistency.py --strict-errors-only"
       - "python3 -m pytest agate/tests/unit/test_m2_claims_and_profiles.py agate/tests/unit/test_m2_scheduler_and_tiers.py agate/tests/integration/test_m2_semantic_attention.py -q"
 
-  - id: M3-TAG0054-harnesses-surfaces
+  - id: M3-W1-harness-adapters-dsh
     milestone: M3
     task_id: TAG0054
     branch: task/TAG0054-harnesses-and-surfaces
-    title: "TAG0054：DSH Adapter(ACP/Cordis插件) + Claude/Codex/OpenCode 对齐 + 本地 HTTP API / MCP / 独立 Web UI + 远端 CI 与独立评审合入 main"
-    status: pending
+    title: "TAG0054 Wave 1：DSH Adapter(dsh acp/Headless + 原生 Cordis 控制面插件桥接) + Claude Code/Codex/OpenCode 适配对齐 + 命令流观测器 CmdStreamObserver"
+    status: done
+    last_verified_at: "2026-12-02"
     depends_on: [M2-W3-semantic-reviewer-attention-review]
+    verify_commands:
+      - "ruff check agate/"
+      - "python3 agate/scripts/check-platform-assumptions.py"
+      - "python3 -m pytest agate/tests/unit/test_m3_harness_adapters.py -q"
+
+  - id: M3-W2-http-api-and-mcp
+    milestone: M3
+    task_id: TAG0054
+    branch: task/TAG0054-harnesses-and-surfaces
+    title: "TAG0054 Wave 2：基于同一 RuntimeEngine 的本地 HTTP API 与 MCP Server（agate/interfaces/ + 更新 _KNOWN_AGATE_TOP）"
+    status: pending
+    depends_on: [M3-W1-harness-adapters-dsh]
+    verify_commands:
+      - "ruff check agate/"
+      - "python3 agate/scripts/check-platform-assumptions.py"
+      - "python3 -m pytest agate/tests/integration/test_m3_http_and_mcp.py agate/tests/unit/test_agate_package.py -q"
+
+  - id: M3-W3-web-ui-and-review
+    milestone: M3
+    task_id: TAG0054
+    branch: task/TAG0054-harnesses-and-surfaces
+    title: "TAG0054 Wave 3：独立本地 Web UI（任务时间线/WorkUnit/Evidence/Intervention 收件箱）+ 远端 CI 全绿 + 独立专家评审"
+    status: pending
+    depends_on: [M3-W2-http-api-and-mcp]
     requires_independent_review: true
-    notes: "进入时按实测动态拆细为后端 API/MCP + 适配器 + 本地 Web UI 子切片。"
+    verify_commands:
+      - "ruff check agate/"
+      - "python3 agate/scripts/check-platform-assumptions.py"
+      - "python3 agate/scripts/check-protocol-consistency.py --strict-errors-only"
+      - "python3 -m pytest agate/tests/unit/test_m3_harness_adapters.py agate/tests/integration/test_m3_http_and_mcp.py agate/tests/integration/test_m3_web_ui.py agate/tests/unit/test_agate_package.py -q"
 
   - id: M4-TAG0055-compat-docs-archive-release
     milestone: M4
@@ -197,5 +226,5 @@ slices:
     branch: task/TAG0055-compat-and-release
     title: "TAG0055：历史任务只读导入 + 过时文档归档(archived/) + 文档体系按最终项目形态重组对齐 + 远端 CI 与独立专家总审合入 main → v0.9.0 READY"
     status: pending
-    depends_on: [M3-TAG0054-harnesses-surfaces]
+    depends_on: [M3-W3-web-ui-and-review]
     requires_independent_review: true
