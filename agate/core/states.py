@@ -90,7 +90,7 @@ TASK_TRANSITIONS: dict[str, frozenset[str]] = {
     "ACTIVE": frozenset({"WAITING", "BLOCKED", "COMPLETED", "FAILED", "CANCELLED"}),
     "WAITING": frozenset({"ACTIVE", "BLOCKED", "CANCELLED"}),
     "BLOCKED": frozenset({"ACTIVE", "FAILED", "CANCELLED"}),
-    "COMPLETED": frozenset({"ARCHIVED"}),
+    "COMPLETED": frozenset({"ACTIVE", "ARCHIVED"}),
     "FAILED": frozenset({"READY", "ACTIVE", "ARCHIVED"}),
     "CANCELLED": frozenset({"ARCHIVED"}),
     "ARCHIVED": frozenset(),
