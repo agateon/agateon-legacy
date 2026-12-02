@@ -781,6 +781,25 @@ class RuntimeStore:
 
     # ---- Events queries ----
 
+    def append_event(
+        self,
+        task_id: str,
+        entity_type: str,
+        entity_id: str,
+        event_type: str,
+        payload: dict[str, Any],
+    ) -> str:
+        """Append a single operational event in an atomic write transaction."""
+        with self.write_tx() as cur:
+            return self._append_event_in_tx(
+                cur,
+                task_id=task_id,
+                entity_type=entity_type,
+                entity_id=entity_id,
+                event_type=event_type,
+                payload=payload,
+            )
+
     def list_events(self, task_id: str) -> list[Event]:
         cur = self._conn.execute(
             "SELECT * FROM events WHERE task_id = ? ORDER BY seq ASC",

@@ -64,9 +64,9 @@ class Claim:
             raise ValueError("Claim.claim_id 与 statement 不能为空")
         if self.status not in CLAIM_STATUSES:
             raise ValueError(f"Claim.status 非法: {self.status!r}（允许值: {CLAIM_STATUSES}）")
-        if self.status == "VERIFIED" and not self.evidence_refs:
+        if self.status == "VERIFIED" and not any(str(r).strip() for r in self.evidence_refs):
             raise ValueError(
-                f"Claim {self.claim_id!r} 状态为 VERIFIED 时必须绑定至少 1 条 evidence_refs（禁止无证据断言完成）"
+                f"Claim {self.claim_id!r} 状态为 VERIFIED 时必须绑定至少 1 条非空 evidence_refs（禁止无证据断言完成）"
             )
 
     def with_evaluation(
@@ -148,6 +148,8 @@ def classify_scope_change(
         reasons.append(f"included_overlaps_excluded:{touched_exc}")
     if dropped_ng:
         reasons.append(f"dropped_non_goals:{dropped_ng}")
+    if original_scope.included_paths and not proposed_scope.included_paths:
+        reasons.append("removed_included_paths_boundary")
 
     if reasons:
         return ScopeChangeAssessment(

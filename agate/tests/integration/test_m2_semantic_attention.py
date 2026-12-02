@@ -4,6 +4,7 @@ and Unified Human Attention Queue."""
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -196,5 +197,118 @@ def test_semantic_reviewer_and_human_attention_queue_end_to_end(tmp_path: Path) 
         res_rej = queue.resolve_item("wu_scope_risk", "REJECT", operator_note="Forbidden path")
         assert res_rej == "FAILED"
         assert store.get_work_unit("wu_scope_risk").status == "FAILED"  # type: ignore[union-attr]
+    finally:
+        store.close()
+
+
+def _init_git_repo(repo: Path) -> Path:
+    repo.mkdir(parents=True, exist_ok=True)
+    for args in (
+        ["init"],
+        ["config", "core.autocrlf", "false"],
+        ["config", "user.name", "Agateon M2"],
+        ["config", "user.email", "m2@agateon.local"],
+    ):
+        subprocess.run(["git", *args], cwd=str(repo), capture_output=True, check=True)
+    (repo / "src").mkdir(exist_ok=True)
+    (repo / "src" / "doc.md").write_text("# Old\n", encoding="utf-8")
+    subprocess.run(["git", "add", "."], cwd=str(repo), capture_output=True, check=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=str(repo), capture_output=True, check=True)
+    return repo
+
+
+@pytest.mark.windows_smoke
+def test_p1_1_and_p1_2_attention_worktree_import_options_and_restart_persistence(tmp_path: Path) -> None:
+    repo = _init_git_repo(tmp_path / "repo")
+    db_path = tmp_path / "rt" / "state.db"
+    store = RuntimeStore(str(db_path))
+    try:
+        # 1. P1-1: Git Worktree + NEEDS_HUMAN_DECISION -> APPROVE imports changeset to main repo
+        claims_manifest = {
+            "CL-WT": {"status": "CONTESTED", "evidence_refs": ["src/doc.md"]},
+        }
+        mock = MockHarnessAdapter(
+            default_behavior=MockBehavior(
+                write_files={
+                    "src/doc.md": "# Approved Update\n",
+                    ".agate-claims.json": json.dumps(claims_manifest),
+                }
+            )
+        )
+        reviewer = IndependentSemanticReviewer(reviewer_candidate_id="deep-judge")
+        engine = RuntimeEngine(
+            store,
+            str(tmp_path / "rt"),
+            adapters={"mock": mock},
+            repo_dir=str(repo),
+            semantic_reviewer=reviewer,
+        )
+        prof = _make_profile(cand_id="worker-primary")
+        engine.create_task(
+            "T-P1-ATTN",
+            "Worktree human approval",
+            IntentSpec(raw_input="update src/doc.md"),
+            OutcomeSpec(
+                criteria=[OutcomeCriterion("c1", "src/doc.md updated")],
+                claims=[Claim("CL-WT", "Claim needs human review")],
+            ),
+            prof,
+        )
+        engine.plan_work_unit(
+            "wu_wt",
+            "T-P1-ATTN",
+            "update src/doc.md",
+            ScopeSpec(included_paths=["src/", ".agate-claims.json"]),
+            expected_outputs=["src/doc.md"],
+            verify_spec=VerifySpec(commands=[]),
+        )
+        _disp, rec = engine.execute_work_unit("wu_wt", prof)
+        assert rec is not None and rec.verdict == "NEEDS_HUMAN_DECISION"
+        # Before approval, main repo is still untouched
+        assert (repo / "src" / "doc.md").read_text(encoding="utf-8") == "# Old\n"
+
+        queue = HumanAttentionQueue(engine)
+        res = queue.resolve_item("wu_wt", "APPROVE", operator_note="Looks good")
+        assert res == "SUCCEEDED"
+        assert (repo / "src" / "doc.md").read_text(encoding="utf-8") == "# Approved Update\n"
+
+        # 2. P1-1: Disallowed option (APPROVE on QUOTA_OR_HARNESS_BLOCKED) raises ValueError
+        mock_quota = MockHarnessAdapter(
+            default_behavior=MockBehavior(exit_code=1, failure_class="quota_exhausted")
+        )
+        engine.register_adapter(mock_quota)
+        engine.plan_work_unit(
+            "wu_quota",
+            "T-P1-ATTN",
+            "quota blocked wu",
+            ScopeSpec(included_paths=["src/"]),
+            expected_outputs=["src/doc.md"],
+            verify_spec=VerifySpec(commands=[]),
+        )
+        engine.execute_work_unit("wu_quota", prof)
+        with pytest.raises(ValueError, match="不允许动作 'APPROVE'"):
+            queue.resolve_item("wu_quota", "APPROVE")
+
+        # 3. P1-2: Scope change approval persists across HumanAttentionQueue restarts
+        engine.plan_work_unit(
+            "wu_scope_persist",
+            "T-P1-ATTN",
+            "scope change persistence",
+            ScopeSpec(included_paths=["src/"], excluded_paths=["secrets/"]),
+            expected_outputs=["src/doc.md"],
+            verify_spec=VerifySpec(commands=[]),
+        )
+        assess = classify_scope_change(
+            ScopeSpec(included_paths=["src/"], excluded_paths=["secrets/"]),
+            ScopeSpec(included_paths=[], excluded_paths=["secrets/"]),
+        )
+        queue.enqueue_scope_change_if_needed("T-P1-ATTN", "wu_scope_persist", assess)
+
+        # Simulate restart by constructing a brand-new HumanAttentionQueue instance
+        queue_restarted = HumanAttentionQueue(engine)
+        pending = [it for it in queue_restarted.list_pending_items("T-P1-ATTN") if it.wu_id == "wu_scope_persist"]
+        assert len(pending) == 1
+        assert pending[0].category == "SCOPE_CHANGE_APPROVAL"
+        assert queue_restarted.resolve_item("wu_scope_persist", "APPROVE") == "READY"
     finally:
         store.close()

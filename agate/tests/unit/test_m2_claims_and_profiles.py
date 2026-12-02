@@ -24,8 +24,10 @@ def test_claim_requires_evidence_when_verified() -> None:
     c_unv = Claim(claim_id="CL-1", statement="SQLite WAL avoids reader blocking")
     assert c_unv.status == "UNVERIFIED"
 
-    with pytest.raises(ValueError, match="必须绑定至少 1 条 evidence_refs"):
+    with pytest.raises(ValueError, match="必须绑定至少 1 条非空 evidence_refs"):
         Claim(claim_id="CL-1", statement="SQLite WAL avoids reader blocking", status="VERIFIED")
+    with pytest.raises(ValueError, match="必须绑定至少 1 条非空 evidence_refs"):
+        Claim(claim_id="CL-1", statement="Blank ref", status="VERIFIED", evidence_refs=["   "])
 
     c_ver = c_unv.with_evaluation(
         "VERIFIED",
@@ -139,3 +141,11 @@ def test_builtin_profiles_and_multi_profile_composition() -> None:
     )
     with pytest.raises(ProfileCompositionConflictError, match="声明了不同的 ExecutionAdapter"):
         compose_profiles([p_conflict_a, p_conflict_b])
+
+
+def test_p1_3_removing_included_paths_boundary_requires_human_approval() -> None:
+    orig = ScopeSpec(included_paths=["src/runtime/"], excluded_paths=["secrets/"])
+    proposed_unbounded = ScopeSpec(included_paths=[], excluded_paths=["secrets/"])
+    res = classify_scope_change(orig, proposed_unbounded)
+    assert res.tier == "HUMAN_APPROVAL_REQUIRED"
+    assert "removed_included_paths_boundary" in res.reasons

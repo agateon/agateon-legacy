@@ -5,15 +5,17 @@ Aggregates only high-value human decision points across Tasks and WorkUnits:
     subjective outcomes without mechanical criteria);
   - `UNKNOWN` verdicts/dispatches requiring human judgment (`side_effect_unverifiable`,
     `process_unresponsive`, `process_status_unverifiable`);
-  - `HUMAN_APPROVAL_REQUIRED` scope/non-goal changes (`ScopeChangeAssessment`);
+  - `HUMAN_APPROVAL_REQUIRED` scope/non-goal changes (`ScopeChangeAssessment`, persisted via
+    SQLite events so queue state survives control-plane restarts);
   - `workspace_conflict` dirty working tree conflicts and `quota_exhausted` account blocks.
 
-Provides deterministic resolution actions (`APPROVE` / `REJECT` / `RETRY`) that record
-structured events in `RuntimeStore` and advance the WorkUnit & Task state machine cleanly.
+Provides deterministic resolution actions (`APPROVE` / `REJECT` / `RETRY`) validated against
+each item's allowed `options`, importing verified Git Worktree changesets on `APPROVE`.
 """
 
 from __future__ import annotations
 
+import os
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
@@ -24,6 +26,7 @@ from agate.core.models import (
 )
 from agate.runtime.engine import RuntimeEngine
 from agate.runtime.store import utc_now_iso
+from agate.runtime.worktree import WorkspaceConflictError
 
 ATTENTION_CATEGORIES: tuple[str, ...] = (
     "SCOPE_CHANGE_APPROVAL",
@@ -63,7 +66,22 @@ class HumanAttentionQueue:
     def __init__(self, engine: RuntimeEngine) -> None:
         self.engine = engine
         self.store = engine.store
-        self._pending_scope_assessments: dict[str, ScopeChangeAssessment] = {}
+
+    def _get_pending_scope_assessment(
+        self,
+        task_id: str,
+        wu_id: str,
+    ) -> dict[str, Any] | None:
+        """Reconstruct pending scope-change request from persisted SQLite events (crash-safe)."""
+        pending: dict[str, Any] | None = None
+        for ev in self.store.list_events(task_id):
+            if ev.entity_type != "work_unit" or ev.entity_id != wu_id:
+                continue
+            if ev.event_type == "scope_change_requested":
+                pending = dict(ev.payload)
+            elif ev.event_type == "scope_change_resolved":
+                pending = None
+        return pending
 
     def enqueue_scope_change_if_needed(
         self,
@@ -71,15 +89,22 @@ class HumanAttentionQueue:
         wu_id: str,
         assessment: ScopeChangeAssessment,
     ) -> AttentionItem | None:
-        """If `assessment.tier == 'HUMAN_APPROVAL_REQUIRED'`, transition WorkUnit/Task to BLOCKED and register item."""
+        """If `assessment.tier == 'HUMAN_APPROVAL_REQUIRED'`, persist event and transition WorkUnit/Task to BLOCKED."""
         if assessment.tier != "HUMAN_APPROVAL_REQUIRED":
             return None
-        self._pending_scope_assessments[wu_id] = assessment
+        self.store.append_event(
+            task_id=task_id,
+            entity_type="work_unit",
+            entity_id=wu_id,
+            event_type="scope_change_requested",
+            payload=assessment.to_dict(),
+        )
         wu = self.store.get_work_unit(wu_id)
         if wu is not None and wu.status not in ("BLOCKED", "SUCCEEDED", "CANCELLED"):
             if wu.status in ("PENDING", "FAILED"):
                 self.store.transition_work_unit(wu_id, "READY", reason="prepare_scope_approval")
-            if self.store.get_work_unit(wu_id).status == "READY":  # type: ignore[union-attr]
+            cur_wu = self.store.get_work_unit(wu_id)
+            if cur_wu is not None and cur_wu.status == "READY":
                 self.store.transition_work_unit(wu_id, "DISPATCHED", reason="await_scope_approval")
             self.store.transition_work_unit(wu_id, "BLOCKED", reason="scope_change_human_approval_required")
         task = self.store.get_task(task_id)
@@ -105,8 +130,11 @@ class HumanAttentionQueue:
         wus = self.store.list_work_units(task_id)
 
         for wu in wus:
-            if wu.wu_id in self._pending_scope_assessments and wu.status == "BLOCKED":
-                assess = self._pending_scope_assessments[wu.wu_id]
+            if wu.status != "BLOCKED":
+                continue
+
+            pending_scope = self._get_pending_scope_assessment(task_id, wu.wu_id)
+            if pending_scope is not None:
                 items.append(
                     AttentionItem(
                         item_id=f"attn_scope_{wu.wu_id}",
@@ -114,14 +142,11 @@ class HumanAttentionQueue:
                         wu_id=wu.wu_id,
                         dispatch_id=None,
                         category="SCOPE_CHANGE_APPROVAL",
-                        summary=f"WorkUnit {wu.wu_id} 申请高风险范围变更: {assess.reasons}",
+                        summary=f"WorkUnit {wu.wu_id} 申请高风险范围变更: {pending_scope.get('reasons', [])}",
                         options=["APPROVE", "REJECT"],
-                        context=assess.to_dict(),
+                        context=pending_scope,
                     )
                 )
-                continue
-
-            if wu.status != "BLOCKED":
                 continue
 
             dispatches = self.store.list_dispatches_for_work_unit(wu.wu_id)
@@ -214,12 +239,27 @@ class HumanAttentionQueue:
         if task is None:
             raise KeyError(f"Task 不存在: {wu.task_id}")
 
-        # Handle scope change approval
-        if wu_id in self._pending_scope_assessments:
-            self._pending_scope_assessments.pop(wu_id, None)
+        pending_items = [it for it in self.list_pending_items(task.task_id) if it.wu_id == wu_id]
+        if not pending_items:
+            raise ValueError(f"WorkUnit {wu_id!r} 当前不在人类注意力阻塞队列中 (status={wu.status!r})")
+        active_item = pending_items[0]
+        if decision not in active_item.options:
+            raise ValueError(
+                f"当前阻塞项 {active_item.category} 不允许动作 {decision!r}（允许动作: {active_item.options}）"
+            )
+
+        # Handle persisted scope change approval
+        if active_item.category == "SCOPE_CHANGE_APPROVAL":
+            self.store.append_event(
+                task_id=task.task_id,
+                entity_type="work_unit",
+                entity_id=wu_id,
+                event_type="scope_change_resolved",
+                payload={"decision": decision, "operator_note": operator_note},
+            )
             if task.status == "BLOCKED":
                 self.store.transition_task(task.task_id, "ACTIVE", reason=f"human_scope_{decision.lower()}")
-            if decision in ("APPROVE", "RETRY"):
+            if decision == "APPROVE":
                 self.store.transition_work_unit(wu_id, "READY", reason=f"human_scope_approved:{operator_note}")
                 return "READY"
             self.store.transition_work_unit(wu_id, "FAILED", reason=f"human_scope_rejected:{operator_note}")
@@ -230,10 +270,28 @@ class HumanAttentionQueue:
         latest_disp = dispatches[-1] if dispatches else None
         assurances = self.store.list_assurance_records(wu_id)
 
-        if task.status in ("BLOCKED", "READY", "FAILED", "COMPLETED"):
-            self.store.transition_task(task.task_id, "ACTIVE", reason=f"human_decision:{decision}")
-
         if decision == "APPROVE":
+            # In Git Worktree mode, import verified changeset into main repo BEFORE marking SUCCEEDED (P1-1)
+            if (
+                self.engine.worktree_manager is not None
+                and latest_disp is not None
+                and latest_disp.base_commit_sha
+                and latest_disp.worktree_path
+                and os.path.isdir(latest_disp.worktree_path)
+            ):
+                audit = self.engine._maybe_inspect_worktree(latest_disp, wu, latest_disp.worktree_path)
+                if audit is not None:
+                    try:
+                        self.engine.worktree_manager.import_changeset_to_main(
+                            latest_disp.worktree_path, audit
+                        )
+                    except WorkspaceConflictError:
+                        return "BLOCKED"
+                    self.engine._maybe_cleanup_worktree(latest_disp.worktree_path)
+
+            if task.status in ("BLOCKED", "READY", "FAILED", "COMPLETED"):
+                self.store.transition_task(task.task_id, "ACTIVE", reason=f"human_decision:{decision}")
+
             if latest_disp is not None:
                 if latest_disp.status == "UNKNOWN":
                     self.store.update_dispatch_state(
@@ -263,8 +321,13 @@ class HumanAttentionQueue:
                 self.store.transition_task(task.task_id, "COMPLETED", reason="all_work_units_succeeded")
             return "SUCCEEDED"
 
+        if task.status in ("BLOCKED", "READY", "FAILED", "COMPLETED"):
+            self.store.transition_task(task.task_id, "ACTIVE", reason=f"human_decision:{decision}")
+
         if decision == "REJECT":
             if latest_disp is not None:
+                if latest_disp.worktree_path:
+                    self.engine._maybe_cleanup_worktree(latest_disp.worktree_path)
                 if latest_disp.status == "UNKNOWN":
                     self.store.update_dispatch_state(
                         latest_disp.dispatch_id,
