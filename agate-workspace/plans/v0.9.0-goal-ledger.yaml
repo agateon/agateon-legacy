@@ -241,7 +241,9 @@ slices:
     task_id: TAG0055
     branch: task/TAG0055-compat-and-release
     title: "TAG0055 Wave 2：全仓文档终态重组与归档(archived/) + 迁移/回滚指南 + 远端 CI 全绿 + 独立专家总审 → v0.9.0 READY"
-    status: pending
+    status: done
+    last_commit: "3ed418b2"
+    last_verified_at: "2026-12-02"
     depends_on: [M4-W1-history-importer-regression]
     requires_independent_review: true
     verify_commands:
