@@ -41,6 +41,7 @@ from agate.interfaces.mcp_server import AgateMcpServer  # noqa: E402
 from agate.profiles.loader import load_builtin_profile, load_profile_from_file  # noqa: E402
 from agate.runtime.engine import RuntimeEngine  # noqa: E402
 from agate.runtime.exporter import export_task_ledger  # noqa: E402
+from agate.runtime.importer import LegacyWorkspaceImporter  # noqa: E402
 from agate.runtime.store import RuntimeStore  # noqa: E402
 
 
@@ -405,6 +406,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     sub.add_parser("serve-mcp", help="Run JSON-RPC 2.0 MCP Server over stdio")
 
+    c_imp = sub.add_parser("import-legacy", help="Read-only import of legacy agate-workspace/tasks into SQLite")
+    c_imp.add_argument("--tasks-dir", default="agate-workspace/tasks")
+    c_imp.add_argument("--max-task-id", default=None)
+
     return p
 
 
@@ -451,6 +456,15 @@ def main(argv: list[str] | None = None) -> int:
             mcp = AgateMcpServer(ctrl)
             mcp.serve_stdio()
             return 0
+        elif args.cmd == "import-legacy":
+            importer = LegacyWorkspaceImporter(store)
+            summary = importer.import_tasks_directory(
+                args.tasks_dir,
+                max_task_id=args.max_task_id,
+            )
+            out = summary.to_dict()
+            out["ok"] = True
+            out["command"] = "import-legacy"
         else:
             raise ValueError(f"未知命令: {args.cmd}")
         sys.stdout.write(canonical_json(out) + "\n")

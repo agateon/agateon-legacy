@@ -223,11 +223,29 @@ slices:
       - "python3 agate/scripts/check-protocol-consistency.py --strict-errors-only"
       - "python3 -m pytest agate/tests/unit/test_m3_harness_adapters.py agate/tests/integration/test_m3_http_and_mcp.py agate/tests/integration/test_m3_web_ui.py agate/tests/unit/test_agate_package.py -q"
 
-  - id: M4-TAG0055-compat-docs-archive-release
+  - id: M4-W1-history-importer-regression
     milestone: M4
     task_id: TAG0055
     branch: task/TAG0055-compat-and-release
-    title: "TAG0055：历史任务只读导入 + 过时文档归档(archived/) + 文档体系按最终项目形态重组对齐 + 远端 CI 与独立专家总审合入 main → v0.9.0 READY"
-    status: pending
+    title: "TAG0055 Wave 1：44 个历史任务与 473 条账本事件只读导入器 + TPV0104/TPV0105/TPV0107 反向回归验证"
+    status: done
+    last_verified_at: "2026-12-02"
     depends_on: [M3-W3-web-ui-and-review]
+    verify_commands:
+      - "ruff check agate/"
+      - "python3 agate/scripts/check-platform-assumptions.py"
+      - "python3 -m pytest agate/tests/integration/test_m4_legacy_import_and_regression.py -q"
+
+  - id: M4-W2-docs-archive-final-review
+    milestone: M4
+    task_id: TAG0055
+    branch: task/TAG0055-compat-and-release
+    title: "TAG0055 Wave 2：全仓文档终态重组与归档(archived/) + 迁移/回滚指南 + 远端 CI 全绿 + 独立专家总审 → v0.9.0 READY"
+    status: pending
+    depends_on: [M4-W1-history-importer-regression]
     requires_independent_review: true
+    verify_commands:
+      - "ruff check agate/"
+      - "python3 agate/scripts/check-platform-assumptions.py"
+      - "python3 agate/scripts/check-protocol-consistency.py --strict-errors-only"
+      - "python3 -m pytest agate/tests/unit/test_runtime_core_store.py agate/tests/unit/test_runtime_engine.py agate/tests/unit/test_runtime_lease_lock.py agate/tests/unit/test_m2_claims_and_profiles.py agate/tests/unit/test_m2_scheduler_and_tiers.py agate/tests/unit/test_m3_harness_adapters.py agate/tests/integration/test_runtime_adapters.py agate/tests/integration/test_runtime_worktree_verifier.py agate/tests/integration/test_runtime_e2e.py agate/tests/integration/test_m2_semantic_attention.py agate/tests/integration/test_m3_http_and_mcp.py agate/tests/integration/test_m3_web_ui.py agate/tests/integration/test_m4_legacy_import_and_regression.py agate/tests/unit/test_agate_package.py -q"

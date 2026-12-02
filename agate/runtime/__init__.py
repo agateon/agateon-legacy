@@ -11,6 +11,7 @@ from agate.runtime.attention import (
 from agate.runtime.cooldown import CooldownEntry, CooldownManager
 from agate.runtime.engine import RuntimeEngine, render_context_view_markdown
 from agate.runtime.exporter import GENESIS_HASH, export_task_ledger
+from agate.runtime.importer import LegacyImportSummary, LegacyWorkspaceImporter
 from agate.runtime.lease_lock import (
     AutopilotLeaseLock,
     FencingTokenMismatchError,
@@ -59,6 +60,8 @@ __all__ = [
     "HumanAttentionQueue",
     "LeaseHeartbeat",
     "LeaseRecord",
+    "LegacyImportSummary",
+    "LegacyWorkspaceImporter",
     "RuntimeEngine",
     "RuntimeStore",
     "TierRoutingConfig",
