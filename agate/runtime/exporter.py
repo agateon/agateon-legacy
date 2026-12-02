@@ -46,8 +46,8 @@ def export_task_ledger(
 
     prev_hash = GENESIS_HASH
     lines: list[str] = []
-    failed_candidates_history: list[dict[str, str]] = []
-    last_routed_candidate: str = ""
+    failed_by_wu: dict[str, list[dict[str, str]]] = {}
+    last_cand_by_wu: dict[str, str] = {}
 
     for idx, ev in enumerate(events):
         record: dict[str, Any] = {
@@ -69,18 +69,20 @@ def export_task_ledger(
                 record[k] = v
 
         if ev.event_type == "dispatch_route":
+            wu_key = str(ev.payload.get("wu_id") or "_default_")
+            wu_history = failed_by_wu.setdefault(wu_key, [])
             raw_reason = str(ev.payload.get("reason", ""))
             cur_cand = str(ev.payload.get("candidate_id", ""))
             legacy_code = _map_route_reason_to_legacy_code(raw_reason)
             if legacy_code is not None and legacy_code in ALLOWED_DISPATCH_ROUTE_REASONS:
-                failed_candidates_history.append(
+                wu_history.append(
                     {
-                        "candidate": last_routed_candidate or cur_cand,
+                        "candidate": last_cand_by_wu.get(wu_key) or cur_cand,
                         "reason": legacy_code,
                     }
                 )
-            last_routed_candidate = cur_cand
-            record["candidates_tried"] = list(failed_candidates_history)
+            last_cand_by_wu[wu_key] = cur_cand
+            record["candidates_tried"] = list(wu_history)
 
         line_str = canonical_json(record)
         lines.append(line_str)

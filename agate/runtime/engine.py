@@ -174,18 +174,29 @@ class RuntimeEngine:
         scope: ScopeSpec,
         expected_outputs: list[str],
         verify_spec: VerifySpec,
-        profile_id: str,
+        profile_id: str | list[str] = "software-task",
         max_verify_retries: int = 1,
+        depends_on: list[str] | None = None,
+        tier: str | None = None,
+        role: str | None = None,
     ) -> WorkUnit:
+        bindings = [profile_id] if isinstance(profile_id, str) else list(profile_id)
+        policy: dict[str, object] = {"max_verify_retries": int(max_verify_retries)}
+        if depends_on:
+            policy["depends_on"] = [str(x) for x in depends_on]
+        if tier:
+            policy["tier"] = str(tier)
+        if role:
+            policy["role"] = str(role)
         wu = WorkUnit(
             wu_id=wu_id,
             task_id=task_id,
             objective=objective,
-            profile_bindings=[profile_id],
+            profile_bindings=bindings,
             scope=scope,
             expected_outputs=expected_outputs,
             verify_spec=verify_spec,
-            recovery_policy={"max_verify_retries": int(max_verify_retries)},
+            recovery_policy=policy,
             status="PENDING",
         )
         self.store.create_work_unit(wu)
@@ -515,7 +526,9 @@ class RuntimeEngine:
                     return record
                 self._maybe_cleanup_worktree(workdir)
             self.store.transition_work_unit(wu.wu_id, "SUCCEEDED", reason="assurance_pass")
-            self.store.transition_task(wu.task_id, "COMPLETED", reason="all_work_units_succeeded")
+            all_wus = self.store.list_work_units(wu.task_id)
+            if all(w.status == "SUCCEEDED" for w in all_wus):
+                self.store.transition_task(wu.task_id, "COMPLETED", reason="all_work_units_succeeded")
         elif record.verdict == "FAIL":
             self._maybe_cleanup_worktree(workdir)
             self.store.transition_work_unit(wu.wu_id, "FAILED", reason="assurance_fail")
