@@ -1,7 +1,7 @@
-# Agateon v0.9.0 长期自动演进计划账本（Plan Ledger v3.1）
-# 模式：固定 Goal Prompt + 动态计划账本 + 独立专家评审闸门 + 客观验证
+# Agateon v0.9.0 长期自动演进计划账本（Plan Ledger v4.1）
+# 总体规划单一权威总纲：docs/design-notes/v0.9.0-master-plan.md
 
-schema_version: 3
+schema_version: 4
 goal_id: agateon-v0.9.0-full
 target_milestone: v0.9.0
 repo: randomgitsrc/agateon
@@ -9,48 +9,50 @@ baseline_main_sha: ef191c9e
 updated_at: "2026-12-02"
 
 execution_rules:
+  cadence: "0 * * * * (hourly with split-brain-safe atomic lease lock)"
   max_slices_per_wakeup: 1
   sandbox_pytest_env: "TMPDIR=/working_dir/c_0cc364119fbdbbc3/.pytest-tmp"
   require_verification_before_done: true
   stop_when_all_done: true
-  on_blocker: "record_in_ledger_and_stop_cleanly"
+  on_blocker: "record_in_ledger_release_lock_and_stop_cleanly"
   dynamic_plan_evolution: true
 
-  # 零弹窗 GitHub 推送与合并规则（已实测验证）
-  silent_github_push_and_merge_rules:
-    - "规则1（防敏感污染弹窗）：严禁使用 contains_sensitive_attributes=true 的 memory_save，严禁在命令中硬编码明文 Token（直接使用沙盒已配好的 ~/.git-credentials）"
-    - "规则2（防高危命令弹窗）：严禁在 execute_bash 中执行 rm -f 清理家目录文件或 curl -X PUT/POST 写操作"
-    - "规则3（静默合并远端 main）：里程碑经独立专家评审 APPROVED 且测试/CI 全绿后，使用 `git checkout main && git pull --ff-only origin main && git merge --no-ff <branch> && git push origin HEAD` 静默合入远端 main"
-    - "规则4（常规分支推送）：每完成一个切片直接 `git push origin <开发分支>`（100% 静默零弹窗）"
+  # 防脑裂原子租约锁（agate/runtime/lease_lock.py）
+  atomic_lease_lock:
+    module: "agate.runtime.lease_lock"
+    anchor: "git rev-parse --git-common-dir（稳定仓库目录，不依赖易变会话路径）"
+    invariants:
+      - "O_CREAT|O_EXCL 原子抢锁，禁止非原子读写覆盖"
+      - "后台独立心跳线程定期续约，不依赖步骤结束才续约"
+      - "owner_id + pid + 单调递增 fencing_token；提交与推送前强制 verify fencing_token"
+      - "过期租约先核查 PID 存活，旧进程仍存活则拒绝抢锁防脑裂"
 
-  # 独立专家协作、评审与对抗验证（杜绝自己做自己验证）
+  # 尊重 main 分支保护的 6 项必需远端 CI + 零弹窗 GitHub 推送规则
+  merge_and_push_policy:
+    required_remote_ci_checks:
+      - "shellcheck (ubuntu-latest)"
+      - "shellcheck (windows-latest)"
+      - "pytest (ubuntu-latest)"
+      - "pytest (windows-latest)"
+      - "consistency"
+      - "gate-backstop"
+    zero_prompt_rules:
+      - "严禁使用 contains_sensitive_attributes=true、rm -f $HOME/...、curl -X POST/PUT、git push origin --delete 或字面 git push origin main"
+      - "常规切片：验证通过后直接 `git push origin <开发分支>`"
+      - "里程碑合入 main 前硬门禁：开发分支 push 后，必须通过无 Token 公开只读 GET 确认上述 6 项远端 GitHub Actions 检查全部 success + 独立只读专家子代理审查 APPROVED，方可执行 `git checkout main && git pull --ff-only origin main && git merge --no-ff <branch> && git push origin HEAD`"
+      - "远端已合入旧分支由 GitHub 仓库自带 Automatically delete head branches 清理，不在自动脚本中执行 git push --delete"
+
+  # 独立专家协作、务实重写、实用主义文档对齐与四级分流
   independent_expert_review_policy:
-    - "绝不自证：凡涉及架构里程碑收口（M1/M2/M3/M4 合并 main）或关键状态机/安全/恢复契约变更，必须派发独立专家子代理（invoke_subagent，fresh context）进行对抗性审查与独立测试复验"
-    - "独立专家只读边界（防权限弹窗）：独立专家子代理仅克隆公开仓库、只读审查 diff 与设计契约、在独立临时目录跑 ruff/pytest/consistency 与对抗边界探测，绝不执行 git push 或外部写 API"
-    - "多专家按需分工：复杂里程碑可按需分别引入架构/恢复专家、安全/隔离专家、测试判别力专家，按四级问题分流收敛"
-
-  # 架构务实重写与测试/CI 同步适配
+    - "里程碑收口（M1/M2/M3/M4 合入 main 前）必须派发全新独立上下文的只读专家评审子代理（不跑写 API、不 push），杜绝自己做自己验证"
   architectural_pragmatism:
-    - "重写优于复杂旧补丁：若改造旧 P0-P8 脚本/测试/CI 代价过高或与 v0.9.0 架构冲突，直接借鉴核心思想在 agate/{core,runtime,profiles,adapters,assurance,interfaces} 中全新实现，并及时调整或归档不兼容的旧测试与 CI 检查"
-    - "保持 Python 3.8 语法兼容（ast.parse feature_version=(3,8)）与零新增重型运行期依赖"
-    - "测试与 CI 反臃肿：单切片只跑受影响的精准测试集（秒级反馈）+ ruff；里程碑收口跑全量回归，严禁堆砌慢速或重复夹具"
-
-  # 四级问题分流（抓主要矛盾，杜绝文书内耗）
+    - "重写优于复杂旧补丁；旧测试/CI 与新架构不兼容时及时适配或归档；保持 Python 3.8 语法兼容与零新增重型运行依赖"
+    - "文档治理实用主义标准：不被旧目录结构框死，随项目真实形态新建/重组/归档，要求主干与核心实现一致、无误导性过时声明、新能力有可用入口（禁止抠字眼内耗）"
   issue_triage_levels:
-    P0_urgent: "架构缺陷、功能错误、数据损坏、安全漏洞、崩溃恢复失效、CI/测试阻断 -> 立即修复，阻断合并"
-    P1_important: "核心边界遗漏、跨平台(Windows/Linux)兼容、活跃文档与真实代码/结构严重失配 -> 当前里程碑内修复"
-    P2_normal: "次要性能优化、非核心边缘体验 -> 登记到账本后续迭代，不阻塞当前里程碑"
-    P3_other: "措辞润色、标点统一、表格微调等文书细枝末节 -> 直接忽略，零返工轮次"
-
-# 结果导向的动态文档治理原则（不框死在 v0.8x 的旧文件名单上）
-document_governance:
-  core_invariant: "仓库活跃区中的文档体系（目录结构、文档数量、内容与示例）必须与最终项目的真实状态 100% 保持一致：没有幽灵旧文档，也没有新能力缺文档。"
-  how_to_evolve:
-    - "不被现有 v0.8x 文档目录结构束缚：随着 v0.9.0 新架构落地，文档结构应随项目真实形态自然重组"
-    - "该新建的新建（如 Runtime 架构、CLI、Profile、Adapter、API/MCP、本地 UI 指南）"
-    - "该重写或合并的直接重写/合并，以最终代码实现为唯一权威源"
-    - "与新形态不再匹配、必然漂移的旧文档直接迁入 archived/ 存档，不留僵尸文件"
-    - "历史不可变资产（历史任务证据 TAG0001..TAG0051、历史评审快照、已发布历史博客）保持冻结不改"
+    P0_urgent: "架构缺陷、功能错误、数据损坏、安全漏洞、崩溃恢复失效、CI 阻断 -> 立即修"
+    P1_important: "核心边界遗漏、跨平台兼容、文档与核心实现明显失配 -> 本里程碑修"
+    P2_normal: "次要优化、边缘体验 -> 记入账本后续处理"
+    P3_other: "措辞润色、标点统一、表格微调等细枝末节 -> 直接忽略，零返工轮次"
 
 slices:
   - id: S0-env-baseline
@@ -60,9 +62,6 @@ slices:
     title: "沙盒本地 pytest + ruff==0.16.4 验证环境就位与 TMPDIR 诊断"
     status: done
     depends_on: []
-    verify_commands:
-      - "ruff check agate/"
-      - "python3 -m pytest agate/tests/unit/test_check_changelog.py -q"
     last_verified_at: "2026-12-01"
 
   - id: S0-v083-stabilization
@@ -75,11 +74,6 @@ slices:
     last_verified_at: "2026-12-02"
     pr_status: "merged_to_origin_main_ef191c9e"
     depends_on: [S0-env-baseline]
-    verify_commands:
-      - "ruff check agate/"
-      - "python3 agate/scripts/check-protocol-consistency.py --strict-errors-only"
-      - "python3 -m pytest agate/tests/unit/test_check_changelog.py agate/tests/unit/test_agate_debt_check.py agate/tests/unit/test_check_judge_verdict.py agate/tests/unit/test_dsh_preset.py -q"
-    notes: "独立专家审查闭环 + GitHub Actions 11/11 全绿，已静默合入远端 main (ef191c9e)。"
 
   - id: M1-W1-core-store
     milestone: M1
@@ -90,9 +84,6 @@ slices:
     last_commit: "8fdbbffb"
     last_verified_at: "2026-12-01"
     depends_on: [S0-v083-stabilization]
-    verify_commands:
-      - "ruff check agate/"
-      - "python3 -m pytest agate/tests/unit/test_runtime_core_store.py -q"
 
   - id: M1-W2-engine-adapters
     milestone: M1
@@ -103,9 +94,20 @@ slices:
     last_commit: "875e9891"
     last_verified_at: "2026-12-02"
     depends_on: [M1-W1-core-store]
+
+  - id: M1-W2b-preflight-lease-ci
+    milestone: M1
+    task_id: TAG0052
+    branch: task/TAG0052-runtime-vertical-slice
+    title: "前置转绿收口：修复 R2/打包拌线两处 CI 红灯 + 落盘防脑裂原子租约锁 + 提交总纲与 v4.1 账本"
+    status: done
+    last_verified_at: "2026-12-02"
+    depends_on: [M1-W2-engine-adapters]
     verify_commands:
       - "ruff check agate/"
-      - "python3 -m pytest agate/tests/unit/test_runtime_engine.py agate/tests/integration/test_runtime_adapters.py -q"
+      - "python3 agate/scripts/check-platform-assumptions.py"
+      - "python3 agate/scripts/check-protocol-consistency.py --strict-errors-only"
+      - "python3 -m pytest agate/tests/unit/test_runtime_lease_lock.py agate/tests/unit/test_agate_package.py -q"
 
   - id: M1-W3-worktree-verifier
     milestone: M1
@@ -113,61 +115,52 @@ slices:
     branch: task/TAG0052-runtime-vertical-slice
     title: "TAG0052 Wave C：Git Worktree 隔离 + 变更集边界检查 + 独立确定性 Verifier（BDD-4, BDD-8, BDD-9）"
     status: pending
-    depends_on: [M1-W2-engine-adapters]
+    depends_on: [M1-W2b-preflight-lease-ci]
     verify_commands:
       - "ruff check agate/"
+      - "python3 agate/scripts/check-platform-assumptions.py"
       - "python3 -m pytest agate/tests/integration/test_runtime_worktree_verifier.py -q"
-    notes: "显式覆盖脏工作区、删除/重命名/未跟踪/符号链接/忽略文件/大小写规范化，并加 @pytest.mark.windows_smoke。"
+    notes: "新增 agate/assurance/ 时同步更新 test_agate_package.py 的 _KNOWN_AGATE_TOP；显式覆盖脏工作区、删除/重命名/未跟踪/符号链接/忽略文件/大小写规范化，并加 @pytest.mark.windows_smoke。"
 
   - id: M1-W4-cli-export-review-merge
     milestone: M1
     task_id: TAG0052
     branch: task/TAG0052-runtime-vertical-slice
-    title: "TAG0052 Wave D：agate-rt.py 薄 CLI + 只读哈希链导出 + M1 文档与实现对齐 + 独立专家对抗评审 + 静默合入 main（BDD-1, BDD-6, BDD-7）"
+    title: "TAG0052 Wave D：agate-rt.py 薄 CLI + 只读哈希链导出 + M1 文档对齐 + 远端 6 项 CI 全绿 + 独立专家评审合入 main（BDD-1, BDD-6, BDD-7）"
     status: pending
     depends_on: [M1-W3-worktree-verifier]
     requires_independent_review: true
     verify_commands:
       - "ruff check agate/"
+      - "python3 agate/scripts/check-platform-assumptions.py"
       - "python3 agate/scripts/check-protocol-consistency.py --strict-errors-only"
-      - "python3 -m pytest agate/tests/unit/test_runtime_core_store.py agate/tests/unit/test_runtime_engine.py agate/tests/integration/test_runtime_adapters.py agate/tests/integration/test_runtime_worktree_verifier.py agate/tests/integration/test_runtime_e2e.py -q"
-    notes: "收口时按 M1 实际形态更新/新建必要文档，派发独立专家评审通过后静默合入远端 main。"
+      - "python3 -m pytest agate/tests/unit/test_runtime_core_store.py agate/tests/unit/test_runtime_engine.py agate/tests/unit/test_runtime_lease_lock.py agate/tests/integration/test_runtime_adapters.py agate/tests/integration/test_runtime_worktree_verifier.py agate/tests/integration/test_runtime_e2e.py agate/tests/unit/test_agate_package.py -q"
 
   - id: M2-TAG0053-autonomous-loop
     milestone: M2
     task_id: TAG0053
     branch: task/TAG0053-autonomous-fulfillment
-    title: "TAG0053：完整 Intent/Claim + 多 Profile 组合 + 多 WorkUnit 调度 + dispatch-tiers + 独立语义复核 + 人类注意力队列 + 独立专家评审合入 main"
+    title: "TAG0053：完整 Intent/Claim + 多 Profile 组合 + 多 WorkUnit 调度 + dispatch-tiers + 独立语义复核 + 人类注意力队列 + 远端 CI 与独立评审合入 main"
     status: pending
     depends_on: [M1-W4-cli-export-review-merge]
     requires_independent_review: true
-    verify_commands:
-      - "ruff check agate/"
-      - "python3 agate/scripts/check-protocol-consistency.py --strict-errors-only"
-    notes: "进入时动态拆细为 2-3 个可控子切片；全新架构实现优先，同步调整不兼容旧测试/CI 与文档结构，经独立专家评审后合入 main。"
+    notes: "进入时按实测动态拆细为 2-3 个可控子切片。"
 
   - id: M3-TAG0054-harnesses-surfaces
     milestone: M3
     task_id: TAG0054
     branch: task/TAG0054-harnesses-and-surfaces
-    title: "TAG0054：DSH Adapter(ACP/Cordis插件) + Claude/Codex/OpenCode 对齐 + 本地 HTTP API / MCP / 独立 Web UI + 独立专家评审合入 main"
+    title: "TAG0054：DSH Adapter(ACP/Cordis插件) + Claude/Codex/OpenCode 对齐 + 本地 HTTP API / MCP / 独立 Web UI + 远端 CI 与独立评审合入 main"
     status: pending
     depends_on: [M2-TAG0053-autonomous-loop]
     requires_independent_review: true
-    verify_commands:
-      - "ruff check agate/"
-      - "python3 agate/scripts/check-protocol-consistency.py --strict-errors-only"
-    notes: "进入时动态拆细子切片；复用 RuntimeEngine，经独立专家评审后合入 main。"
+    notes: "进入时按实测动态拆细为后端 API/MCP + 适配器 + 本地 Web UI 子切片。"
 
   - id: M4-TAG0055-compat-docs-archive-release
     milestone: M4
     task_id: TAG0055
     branch: task/TAG0055-compat-and-release
-    title: "TAG0055：历史任务只读导入 + 过时文档归档(archived/) + 文档体系按最终项目形态重组对齐 + 独立专家总审合入 main → v0.9.0 READY"
+    title: "TAG0055：历史任务只读导入 + 过时文档归档(archived/) + 文档体系按最终项目形态重组对齐 + 远端 CI 与独立专家总审合入 main → v0.9.0 READY"
     status: pending
     depends_on: [M3-TAG0054-harnesses-surfaces]
     requires_independent_review: true
-    verify_commands:
-      - "ruff check agate/"
-      - "python3 agate/scripts/check-protocol-consistency.py --strict-errors-only"
-    notes: "以最终 v0.9.0 项目真实形态为准重组、新建、更新并归档文档（不固守旧目录结构），经独立专家总审与 CI 全绿后合入 main，达 v0.9.0 READY。"

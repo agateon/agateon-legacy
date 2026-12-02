@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -65,7 +66,7 @@ def _make_sample_work_unit(task_id: str, profile_id: str) -> WorkUnit:
         profile_bindings=[profile_id],
         scope=ScopeSpec(included_paths=["src/"], excluded_paths=["agate/rules/phases.yaml"]),
         expected_outputs=["src/out.txt"],
-        verify_spec=VerifySpec(commands=["python3 -c 'print(1)'"], timeout_seconds=30),
+        verify_spec=VerifySpec(commands=[f'"{sys.executable}" -c "print(1)"'], timeout_seconds=30),
     )
 
 
