@@ -61,6 +61,13 @@ CHECK 17 在 CI 侧作补充（1 → ERROR，2 → WARNING），但**不是可�
 
 ### 新增
 
+- **v0.9.0 控制面 Runtime 垂直切片与 `agate-rt.py` CLI（TAG0052）**：
+  新增 `agate/{core,profiles,runtime,adapters,assurance}` 运行时内核与 `agate/scripts/agate-rt.py` 统一命令行入口，
+  支持结构化 `Task`/`WorkUnit`/`Dispatch`/`AssuranceRecord`/`Event` 单事务 SQLite WAL 持久化、
+  `ProfileSpec` 契约哈希冻结、`MockHarnessAdapter` 与真实子进程 `SubprocessCliAdapter`、
+  独立 Git Worktree 执行隔离与变更集范围机械审计、四态独立确定性 `DeterministicVerifier`、
+  五类 `UNKNOWN` 差异化恢复策略，以及兼容 `check-events.py` 的只读 `gate-events.jsonl` 哈希链导出。
+
 - **CHANGELOG 条目「过程日志化」判据（RM-AG0117）**：CHANGELOG 曾多次被写成工作过程记录
   （v0.78.0 段 248 行、v0.77.0 段 191 行，按本判据分别命中 21 / 25 处、3 类），而人眼 review 会放行。
   新增 `check-changelog-quality.py`：扫 `[Unreleased]` 与最新已发布段，命中「过程痕迹」

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from agate.runtime.cooldown import CooldownEntry, CooldownManager
 from agate.runtime.engine import RuntimeEngine, render_context_view_markdown
+from agate.runtime.exporter import GENESIS_HASH, export_task_ledger
 from agate.runtime.lease_lock import (
     AutopilotLeaseLock,
     FencingTokenMismatchError,
@@ -21,6 +22,7 @@ from agate.runtime.worktree import (
 )
 
 __all__ = [
+    "GENESIS_HASH",
     "SCHEMA_VERSION",
     "AutopilotLeaseLock",
     "ChangesetAudit",
@@ -35,6 +37,7 @@ __all__ = [
     "WorkspaceConflictError",
     "WorktreeError",
     "WorktreeManager",
+    "export_task_ledger",
     "normalize_rel_path",
     "render_context_view_markdown",
     "resolve_stable_lock_dir",
