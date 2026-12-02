@@ -43,6 +43,7 @@ def _init_git_repo(repo: Path) -> Path:
     repo.mkdir(parents=True, exist_ok=True)
     _git(repo, "init")
     _git(repo, "config", "user.name", "Agateon Test")
+    _git(repo, "config", "core.autocrlf", "false")
     _git(repo, "config", "user.email", "test@agateon.local")
     (repo / ".gitignore").write_text("*.ignored\n", encoding="utf-8")
     (repo / "src").mkdir(exist_ok=True)

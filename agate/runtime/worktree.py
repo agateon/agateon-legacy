@@ -320,24 +320,24 @@ class WorktreeManager:
         base_commit_sha: str,
         audit: ChangesetAudit,
     ) -> None:
-        """Promote (deleted + untracked with identical blob content) to renamed."""
+        """Promote (deleted + untracked with identical LF-normalized blob content) to renamed."""
         remaining_deleted = list(audit.deleted)
         remaining_untracked = list(audit.untracked)
         for del_p in list(remaining_deleted):
             show_proc = _run_git(["show", f"{base_commit_sha}:{del_p}"], cwd=worktree_path)
             if show_proc.returncode != 0:
                 continue
-            old_bytes = show_proc.stdout
+            old_norm = show_proc.stdout.replace(b"\r\n", b"\n")
             for unt_p in list(remaining_untracked):
                 full_u = os.path.join(worktree_path, unt_p.replace("/", os.sep))
                 if not os.path.isfile(full_u) or os.path.islink(full_u):
                     continue
                 try:
                     with open(full_u, "rb") as fh:
-                        new_bytes = fh.read()
+                        new_norm = fh.read().replace(b"\r\n", b"\n")
                 except OSError:
                     continue
-                if new_bytes == old_bytes:
+                if new_norm == old_norm:
                     audit.renamed.append((del_p, unt_p))
                     remaining_deleted.remove(del_p)
                     remaining_untracked.remove(unt_p)

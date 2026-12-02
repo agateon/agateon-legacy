@@ -51,6 +51,7 @@ def _init_git_repo(repo: Path) -> Path:
     repo.mkdir(parents=True, exist_ok=True)
     _git(repo, "init")
     _git(repo, "config", "user.name", "Agateon E2E")
+    _git(repo, "config", "core.autocrlf", "false")
     _git(repo, "config", "user.email", "e2e@agateon.local")
     (repo / "src").mkdir(exist_ok=True)
     (repo / "src" / "calc.py").write_text("RESULT = 0\n", encoding="utf-8")
