@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Callable
 
 from agate.adapters.base import ExecutionAdapter
+from agate.assurance.semantic_reviewer import IndependentSemanticReviewer
 from agate.assurance.verifier import DeterministicVerifier
 from agate.core.models import (
     AssuranceRecord,
@@ -93,6 +94,7 @@ class RuntimeEngine:
         verifier_fn: VerifierCallable | None = None,
         repo_dir: str | None = None,
         deterministic_verifier: DeterministicVerifier | None = None,
+        semantic_reviewer: IndependentSemanticReviewer | None = None,
         cleanup_worktrees: bool = True,
     ) -> None:
         self.store = store
@@ -105,6 +107,7 @@ class RuntimeEngine:
         self._adapters: dict[str, ExecutionAdapter] = dict(adapters or {})
         self._verifier_fn = verifier_fn
         self.deterministic_verifier = deterministic_verifier or DeterministicVerifier()
+        self.semantic_reviewer = semantic_reviewer
         self.repo_dir = os.path.abspath(repo_dir) if repo_dir is not None else None
         self.worktree_manager = (
             WorktreeManager(self.repo_dir, self.worktrees_dir)
@@ -112,6 +115,9 @@ class RuntimeEngine:
             else None
         )
         self.cleanup_worktrees = cleanup_worktrees
+
+    def set_semantic_reviewer(self, reviewer: IndependentSemanticReviewer | None) -> None:
+        self.semantic_reviewer = reviewer
 
     def register_adapter(self, adapter: ExecutionAdapter) -> None:
         self._adapters[adapter.name] = adapter
@@ -492,6 +498,17 @@ class RuntimeEngine:
                     changeset_audit=changeset_audit,
                     seq_no=seq_no,
                 )
+                if record.verdict == "PASS" and self.semantic_reviewer is not None:
+                    cur_t = self.store.get_task(wu.task_id)
+                    if cur_t is not None:
+                        record, _sem_out = self.semantic_reviewer.review(
+                            cur_t,
+                            wu,
+                            dispatch,
+                            workdir,
+                            record,
+                            seq_no=seq_no,
+                        )
         except Exception as exc:
             # Verifier itself crashed -> record UNKNOWN(verifier_crashed), do not rerun worker!
             record = AssuranceRecord(

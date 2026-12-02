@@ -1,7 +1,13 @@
-"""Agateon v0.9.0 Runtime Persistence, Cooldown, Lease Lock, Worktree, Scheduler, Tier Router, and Lifecycle Engine."""
+"""Agateon v0.9.0 Runtime Persistence, Cooldown, Lease Lock, Worktree, Scheduler, Tier Router, Attention Queue, and Lifecycle Engine."""
 
 from __future__ import annotations
 
+from agate.runtime.attention import (
+    ATTENTION_CATEGORIES,
+    ATTENTION_RESOLUTIONS,
+    AttentionItem,
+    HumanAttentionQueue,
+)
 from agate.runtime.cooldown import CooldownEntry, CooldownManager
 from agate.runtime.engine import RuntimeEngine, render_context_view_markdown
 from agate.runtime.exporter import GENESIS_HASH, export_task_ledger
@@ -35,9 +41,12 @@ from agate.runtime.worktree import (
 )
 
 __all__ = [
+    "ATTENTION_CATEGORIES",
+    "ATTENTION_RESOLUTIONS",
     "GENESIS_HASH",
     "SCHEMA_VERSION",
     "VALID_TIERS",
+    "AttentionItem",
     "AutopilotLeaseLock",
     "BatchExecutionSummary",
     "ChangesetAudit",
@@ -47,6 +56,7 @@ __all__ = [
     "DispatchTierRouter",
     "DuplicateIdempotencyKeyError",
     "FencingTokenMismatchError",
+    "HumanAttentionQueue",
     "LeaseHeartbeat",
     "LeaseRecord",
     "RuntimeEngine",

@@ -61,6 +61,12 @@ CHECK 17 在 CI 侧作补充（1 → ERROR，2 → WARNING），但**不是可�
 
 ### 新增
 
+- **v0.9.0 M2 自主履约闭环（TAG0053）**：
+  新增第一等 `Claim` 模型与三级范围变更分类器（`LOCAL_ADJUSTMENT` / `REPLAN_REQUIRED` / `HUMAN_APPROVAL_REQUIRED`），
+  提供 `general-task`、`research-evidence`、`software-task` 三套内置 Profile 与 `compose_profiles` 多 Profile 组合冲突检测器，
+  落地 `WorkUnitScheduler`（多 `WorkUnit` 依赖环检测与无冲突作用域并发批次调度）、`DispatchTierRouter`（`bulk`/`standard`/`deep` 动态路由）、
+  强制执行者/复核者身份隔离的 `IndependentSemanticReviewer` 以及 `HumanAttentionQueue` 统一人类介入队列。
+
 - **v0.9.0 控制面 Runtime 垂直切片与 `agate-rt.py` CLI（TAG0052）**：
   新增 `agate/{core,profiles,runtime,adapters,assurance}` 运行时内核与 `agate/scripts/agate-rt.py` 统一命令行入口，
   支持结构化 `Task`/`WorkUnit`/`Dispatch`/`AssuranceRecord`/`Event` 单事务 SQLite WAL 持久化、
