@@ -212,7 +212,9 @@ slices:
     task_id: TAG0054
     branch: task/TAG0054-harnesses-and-surfaces
     title: "TAG0054 Wave 3：独立本地 Web UI（任务时间线/WorkUnit/Evidence/Intervention 收件箱）+ 远端 CI 全绿 + 独立专家评审"
-    status: pending
+    status: done
+    last_commit: "5ebd9093"
+    last_verified_at: "2026-12-02"
     depends_on: [M3-W2-http-api-and-mcp]
     requires_independent_review: true
     verify_commands:
