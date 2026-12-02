@@ -331,3 +331,131 @@ def test_bdd_10_five_way_unknown_and_failure_recovery_triage(tmp_path):
         _ = sys.executable
     finally:
         store.close()
+
+
+def test_p1_1_harness_unavailable_cross_adapter_fallback_and_blocked(tmp_path):
+    """P1-1: harness_unavailable cools down all candidates of that adapter; falls back ONLY to a
+    different adapter if available, otherwise transitions WorkUnit/Task to BLOCKED."""
+    adapter_a = MockHarnessAdapter(
+        name="adapter_a",
+        default_behavior=MockBehavior(exit_code=1, failure_class="harness_unavailable"),
+    )
+    adapter_b = MockHarnessAdapter(
+        name="adapter_b",
+        default_behavior=MockBehavior(write_files={"out.txt": "from adapter_b\n"}),
+    )
+    store = RuntimeStore(str(tmp_path / "rt" / "state.db"))
+    try:
+        engine = RuntimeEngine(
+            store,
+            str(tmp_path / "rt"),
+            adapters={"adapter_a": adapter_a, "adapter_b": adapter_b},
+        )
+        # Case A: All candidates share adapter_a -> must stop in BLOCKED after 1 attempt
+        prof_same = ProfileSpec(
+            profile_id="same-adapter",
+            profile_version="0.9.0",
+            policy_version="1.0",
+            description="same adapter pool",
+            candidates=[
+                CandidateSpec(candidate_id="a1", adapter_name="adapter_a"),
+                CandidateSpec(candidate_id="a2", adapter_name="adapter_a"),
+            ],
+            max_attempts=2,
+        )
+        engine.create_task(
+            "T-HU-SAME",
+            "Same adapter unavailable",
+            IntentSpec(raw_input="test"),
+            OutcomeSpec(criteria=[OutcomeCriterion("c1", "out.txt")]),
+            prof_same,
+        )
+        engine.plan_work_unit(
+            "WU-HU-SAME",
+            "T-HU-SAME",
+            "write out.txt",
+            ScopeSpec(included_paths=["out.txt"]),
+            expected_outputs=["out.txt"],
+            verify_spec=VerifySpec(commands=[]),
+            profile_id=prof_same.profile_id,
+        )
+        disp_s, _ = engine.execute_work_unit("WU-HU-SAME", prof_same)
+        assert disp_s.failure_class == "harness_unavailable"
+        assert adapter_a.launch_count == 1
+        assert store.get_work_unit("WU-HU-SAME").status == "BLOCKED"
+        assert store.get_task("T-HU-SAME").status == "BLOCKED"
+
+        # Case B: Candidate 2 uses adapter_b -> falls back across adapters and succeeds
+        prof_cross = ProfileSpec(
+            profile_id="cross-adapter",
+            profile_version="0.9.0",
+            policy_version="1.0",
+            description="cross adapter pool",
+            candidates=[
+                CandidateSpec(candidate_id="a_cross_1", adapter_name="adapter_a"),
+                CandidateSpec(candidate_id="b_cross_1", adapter_name="adapter_b"),
+            ],
+            max_attempts=2,
+        )
+        engine.create_task(
+            "T-HU-CROSS",
+            "Cross adapter fallback",
+            IntentSpec(raw_input="test"),
+            OutcomeSpec(criteria=[OutcomeCriterion("c1", "out.txt")]),
+            prof_cross,
+        )
+        engine.plan_work_unit(
+            "WU-HU-CROSS",
+            "T-HU-CROSS",
+            "write out.txt",
+            ScopeSpec(included_paths=["out.txt"]),
+            expected_outputs=["out.txt"],
+            verify_spec=VerifySpec(commands=[]),
+            profile_id=prof_cross.profile_id,
+        )
+        disp_c, rec_c = engine.execute_work_unit("WU-HU-CROSS", prof_cross)
+        assert disp_c.candidate_id == "b_cross_1"
+        assert rec_c is not None and rec_c.verdict == "PASS"
+        assert store.get_work_unit("WU-HU-CROSS").status == "SUCCEEDED"
+    finally:
+        store.close()
+
+
+def test_p1_2_verifier_crashed_respects_max_verify_retries(tmp_path):
+    """P1-2: When verifier keeps crashing past max_verify_retries, reconcile_and_resume stops
+    and records AssuranceRecord(verdict='NEEDS_HUMAN_DECISION')."""
+    adapter = MockHarnessAdapter(
+        default_behavior=MockBehavior(write_files={"out.txt": "ok\n"})
+    )
+    store, engine, profile = _setup_engine(tmp_path, adapter)
+    try:
+        def _always_crash_verifier(_disp, _wu, _wd):
+            raise RuntimeError("persistent verifier crash")
+
+        engine.set_verifier(_always_crash_verifier)
+        wu = engine.plan_work_unit(
+            wu_id="wu_vbudget",
+            task_id="TAG0052",
+            objective="Test max_verify_retries budget",
+            scope=ScopeSpec(included_paths=["out.txt"]),
+            expected_outputs=["out.txt"],
+            verify_spec=VerifySpec(commands=[]),
+            profile_id=profile.profile_id,
+            max_verify_retries=1,
+        )
+        # Initial run crashes verifier (prior_crashes=1)
+        _, rec0 = engine.execute_work_unit(wu.wu_id, profile)
+        assert rec0 is not None and rec0.unknown_reason == "verifier_crashed"
+
+        # 1st resume allowed (max_verify_retries=1), crashes again (prior_crashes=2)
+        _, rec1, act1 = engine.reconcile_and_resume(wu.wu_id)
+        assert act1 == "rerun_verifier_only"
+        assert rec1 is not None and rec1.unknown_reason == "verifier_crashed"
+
+        # 2nd resume exceeds max_verify_retries=1 -> NEEDS_HUMAN_DECISION
+        _, rec2, act2 = engine.reconcile_and_resume(wu.wu_id)
+        assert act2 == "verifier_retry_budget_exhausted"
+        assert rec2 is not None and rec2.verdict == "NEEDS_HUMAN_DECISION"
+        assert adapter.launch_count == 1
+    finally:
+        store.close()

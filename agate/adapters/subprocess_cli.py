@@ -1,4 +1,3 @@
-
 """Agateon v0.9.0 Headless Subprocess CLI ExecutionAdapter (Cross-platform Linux/Windows)."""
 
 from __future__ import annotations
@@ -6,10 +5,11 @@ from __future__ import annotations
 import contextlib
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
-from typing import Callable
+from typing import Any, Callable
 
 from agate.adapters.base import (
     AdapterCapabilities,
@@ -71,7 +71,6 @@ class SubprocessCliAdapter(ExecutionAdapter):
     ) -> list[str]:
         if self._command_builder is not None:
             return self._command_builder(contract, context_view_path, workdir)
-        # Default fallback: run python3 -c no-op if no command_builder supplied
         return [sys.executable, "-c", "pass"]
 
     def _state_file(self, workdir: str, external_ref: str) -> str:
@@ -98,6 +97,12 @@ class SubprocessCliAdapter(ExecutionAdapter):
         env["AGATE_CANDIDATE_ID"] = contract.candidate_id
         env["AGATE_CONTEXT_VIEW"] = context_view_path
 
+        popen_kwargs: dict[str, Any] = {}
+        if os.name == "nt":
+            popen_kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+        else:
+            popen_kwargs["start_new_session"] = True
+
         out_fh = open(stdout_path, "wb")
         err_fh = open(stderr_path, "wb")
         try:
@@ -107,6 +112,7 @@ class SubprocessCliAdapter(ExecutionAdapter):
                 stdout=out_fh,
                 stderr=err_fh,
                 env=env,
+                **popen_kwargs,
             )
         except OSError as exc:
             out_fh.close()
@@ -188,7 +194,6 @@ class SubprocessCliAdapter(ExecutionAdapter):
             stderr_path = str(meta["stderr_path"])
             contract: DispatchContract = meta["contract"]  # type: ignore[assignment]
         else:
-            # Reconcile from disk state file if process handle is not in memory
             state_path = self._state_file(workdir, external_ref)
             if not os.path.isfile(state_path):
                 return ExecutionOutcome(
@@ -247,12 +252,32 @@ class SubprocessCliAdapter(ExecutionAdapter):
             return CancelResult(cancelled=False, detail="process handle not found in memory")
         if proc.poll() is None:
             try:
-                proc.terminate()
-                try:
+                if os.name == "nt":
+                    with contextlib.suppress(Exception):
+                        subprocess.run(
+                            ["taskkill", "/T", "/F", "/PID", str(proc.pid)],
+                            capture_output=True,
+                            timeout=5,
+                        )
+                    if proc.poll() is None:
+                        proc.kill()
                     proc.wait(timeout=2.0)
-                except subprocess.TimeoutExpired:
-                    proc.kill()
-                    proc.wait(timeout=2.0)
+                else:
+                    killpg = getattr(os, "killpg", None)
+                    if killpg is not None:
+                        with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+                            killpg(proc.pid, signal.SIGTERM)
+                    else:
+                        proc.terminate()
+                    try:
+                        proc.wait(timeout=2.0)
+                    except subprocess.TimeoutExpired:
+                        if killpg is not None:
+                            with contextlib.suppress(ProcessLookupError, PermissionError, OSError):
+                                killpg(proc.pid, getattr(signal, "SIGKILL", signal.SIGTERM))
+                        else:
+                            proc.kill()
+                        proc.wait(timeout=2.0)
             except OSError as exc:
                 return CancelResult(cancelled=False, detail=str(exc))
         if meta is not None:

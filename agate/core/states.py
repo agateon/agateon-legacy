@@ -169,15 +169,22 @@ def validate_unknown_reason(unknown_reason: str | None) -> None:
         raise InvalidStateError(f"UNKNOWN reason 非法: {unknown_reason!r}（允许值: {UNKNOWN_REASONS}）")
 
 
-def can_fallback_candidate(failure_class: str | None, assurance_verdict: str | None = None) -> bool:
+def can_fallback_candidate(
+    failure_class: str | None,
+    assurance_verdict: str | None = None,
+    has_other_adapter_candidate: bool = False,
+) -> bool:
     """判定当前失败是否允许切换到下一个候选（BDD-5 核心不变量）。
 
     - 若已产出 Assurance(FAIL)（业务或范围未达标），严禁触发换候选重派；
     - 仅当 failure_class 属于单候选限流或瞬态基建错误时允许回落；
+    - harness_unavailable 仅在存在不同 Adapter 的可用候选时允许回落；
     - quota_exhausted（账户级配额耗尽）与 execution_error / scope_violation 严禁同池回落。
     """
     if assurance_verdict == "FAIL":
         return False
     if failure_class is None:
         return False
+    if failure_class == "harness_unavailable":
+        return bool(has_other_adapter_candidate)
     return failure_class in INFRA_FALLBACK_FAILURE_CLASSES

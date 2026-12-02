@@ -173,7 +173,7 @@ def test_bdd8_worktree_isolation_and_controlled_import(tmp_path: Path) -> None:
     try:
         profile = _make_profile()
         check_cmd = _py_cmd(
-            "import pathlib, sys; sys.exit(0 if 'VALUE = 42' in pathlib.Path('src/app.py').read_text() else 1)"
+            "import pathlib, sys; sys.exit(0 if 'VALUE = 42' in pathlib.Path('src/app.py').read_text(encoding='utf-8') else 1)"
         )
 
         # Case A: Worker writes invalid code -> FAIL, main repo NOT polluted
@@ -324,6 +324,7 @@ def test_bdd9_changeset_scope_audit_violations(tmp_path: Path) -> None:
         disp, rec = engine.execute_work_unit("WU-9", profile)
         assert rec is not None and rec.verdict == "FAIL"
         assert disp.changeset.get("scope_ok") is False
+        assert disp.failure_class == "scope_violation"
         assert any("docs/readme.md" in v for v in disp.changeset.get("scope_violations", []))
         assert (repo / "docs" / "readme.md").read_text(encoding="utf-8") == "# Docs\n"
         assert (repo / "src" / "app.py").read_text(encoding="utf-8") == "VALUE = 1\n"
@@ -368,3 +369,87 @@ def test_bdd9_changeset_scope_audit_violations(tmp_path: Path) -> None:
             mgr.remove_worktree(wt_path_str)
     finally:
         store.close()
+
+
+@pytest.mark.windows_smoke
+def test_p0_1_worktree_crash_before_launch_does_not_false_harvest_existing_file(tmp_path: Path) -> None:
+    """P0-1 regression: In Git Worktree mode, an existing tracked file from HEAD must NOT be mistaken
+    for a worker-produced artifact when crashing in CREATED state (must halt as side_effect_unverifiable)."""
+    repo = _init_git_repo(tmp_path / "repo")
+    store = RuntimeStore(str(tmp_path / "rt" / "state.db"))
+    try:
+        profile = _make_profile()
+        mock = MockHarnessAdapter(
+            default_behavior=MockBehavior(write_files={"src/app.py": "VALUE = 42\n"})
+        )
+        engine = RuntimeEngine(
+            store,
+            str(tmp_path / "rt"),
+            adapters={"mock": mock},
+            repo_dir=str(repo),
+        )
+        engine.create_task(
+            "T-P0-1",
+            "Crash before launch on existing tracked file",
+            IntentSpec(raw_input="modify existing src/app.py"),
+            OutcomeSpec(criteria=[OutcomeCriterion("c1", "src/app.py updated")]),
+            profile,
+        )
+        engine.plan_work_unit(
+            "WU-P0-1",
+            "T-P0-1",
+            "modify src/app.py",
+            ScopeSpec(included_paths=["src/"]),
+            expected_outputs=["src/app.py"],
+            verify_spec=VerifySpec(commands=[]),
+            profile_id=profile.profile_id,
+        )
+        with pytest.raises(RuntimeError, match="simulated_crash_after_intent_before_launch"):
+            engine.execute_work_unit("WU-P0-1", profile, crash_after_intent=True)
+
+        assert mock.launch_count == 0
+        disp_r, rec_r, action = engine.reconcile_and_resume("WU-P0-1")
+        assert action == "halted_side_effect_unverifiable"
+        assert disp_r.status == "UNKNOWN"
+        assert disp_r.unknown_reason == "side_effect_unverifiable"
+        assert rec_r is not None and rec_r.verdict == "UNKNOWN"
+        assert store.get_work_unit("WU-P0-1").status == "BLOCKED"  # type: ignore[union-attr]
+    finally:
+        store.close()
+
+
+@pytest.mark.windows_smoke
+def test_p0_2_worktree_audit_detects_committed_changes_inside_worktree(tmp_path: Path) -> None:
+    """P0-2 regression: If a Worker runs `git commit` inside the isolated worktree,
+    inspect_changeset must still compare against base_commit_sha (preventing scope bypass & data loss)."""
+    repo = _init_git_repo(tmp_path / "repo")
+    mgr = WorktreeManager(str(repo), str(tmp_path / "wt_commits"))
+
+    # 1. Worker commits an out-of-scope file inside detached worktree -> must be caught!
+    wt1_str, base1 = mgr.create_worktree("disp_commit_oob")
+    wt1 = Path(wt1_str)
+    try:
+        (wt1 / "docs" / "readme.md").write_text("# Committed OOB\n", encoding="utf-8")
+        _git(wt1, "add", "docs/readme.md")
+        _git(wt1, "commit", "-m", "worker sneaky commit")
+        audit1 = mgr.inspect_changeset(wt1_str, base1, ScopeSpec(included_paths=["src/"]))
+        assert audit1.scope_ok is False
+        assert "docs/readme.md" in audit1.modified
+        assert any("outside_included_scope: docs/readme.md" in v for v in audit1.scope_violations)
+    finally:
+        mgr.remove_worktree(wt1_str)
+
+    # 2. Worker commits an in-scope change inside detached worktree -> must be audited & imported to main!
+    wt2_str, base2 = mgr.create_worktree("disp_commit_ok")
+    wt2 = Path(wt2_str)
+    try:
+        (wt2 / "src" / "app.py").write_text("VALUE = 888\n", encoding="utf-8")
+        _git(wt2, "add", "src/app.py")
+        _git(wt2, "commit", "-m", "worker valid commit")
+        audit2 = mgr.inspect_changeset(wt2_str, base2, ScopeSpec(included_paths=["src/"]))
+        assert audit2.scope_ok is True
+        assert "src/app.py" in audit2.modified
+        mgr.import_changeset_to_main(wt2_str, audit2)
+        assert (repo / "src" / "app.py").read_text(encoding="utf-8") == "VALUE = 888\n"
+    finally:
+        mgr.remove_worktree(wt2_str)

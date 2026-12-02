@@ -49,6 +49,16 @@ class ChangesetAudit:
             paths.add(new_p)
         return sorted(paths)
 
+    def present_output_paths(self) -> set[str]:
+        """Return normalized paths that were added, modified, untracked, or renamed-to relative to base_commit_sha."""
+        present: set[str] = set()
+        present.update(self.added)
+        present.update(self.modified)
+        present.update(self.untracked)
+        for _old_p, new_p in self.renamed:
+            present.add(new_p)
+        return present
+
     def to_dict(self) -> dict[str, object]:
         return asdict(self)
 
@@ -117,12 +127,41 @@ def _parse_porcelain_z(raw_bytes: bytes) -> list[tuple[str, str, str | None]]:
         xy = line[:2]
         path1 = line[3:]
         if "R" in xy or "C" in xy:
-            # In -z porcelain v1 format, rename/copy has: `R  new_path\0old_path\0`
             old_path = tokens[idx].decode("utf-8", errors="replace") if idx < len(tokens) else ""
             idx += 1
             entries.append((xy, path1, old_path))
         else:
             entries.append((xy, path1, None))
+    return entries
+
+
+def _parse_diff_name_status_z(raw_bytes: bytes) -> list[tuple[str, str, str | None]]:
+    """Parse `git diff --name-status -z -M <base_sha>` into [(status_code, path, old_path_if_rename)].
+
+    In `git diff --name-status -z` format:
+      - Normal entry: `M\0path\0`
+      - Rename/Copy:  `R100\0old_path\0new_path\0`
+    """
+    if not raw_bytes:
+        return []
+    tokens = raw_bytes.split(b"\x00")
+    entries: list[tuple[str, str, str | None]] = []
+    idx = 0
+    while idx < len(tokens):
+        status_tok = tokens[idx].decode("utf-8", errors="replace").strip()
+        idx += 1
+        if not status_tok:
+            continue
+        code = status_tok[0]
+        if code in ("R", "C"):
+            old_p = tokens[idx].decode("utf-8", errors="replace") if idx < len(tokens) else ""
+            new_p = tokens[idx + 1].decode("utf-8", errors="replace") if (idx + 1) < len(tokens) else ""
+            idx += 2
+            entries.append((code, new_p, old_p))
+        else:
+            p = tokens[idx].decode("utf-8", errors="replace") if idx < len(tokens) else ""
+            idx += 1
+            entries.append((code, p, None))
     return entries
 
 
@@ -165,12 +204,40 @@ class WorktreeManager:
         base_commit_sha: str,
         scope: ScopeSpec,
     ) -> ChangesetAudit:
-        """Mechanically inspect all changes in an isolated worktree against ScopeSpec (BDD-9)."""
+        """Mechanically inspect all changes in an isolated worktree against base_commit_sha & ScopeSpec (BDD-9, P0-2)."""
         audit = ChangesetAudit(base_commit_sha=base_commit_sha)
         wt_real = os.path.realpath(worktree_path)
 
-        # 1. Tracked + untracked changes (detecting renames via git add -N / diff or porcelain)
-        # First inspect porcelain for untracked & ignored files before staging anything
+        # 1a. Compare against base_commit_sha via `git diff --name-status -z -M <base_commit_sha>`
+        # so that even if a Worker runs `git commit` inside the detached worktree, all tracked
+        # additions/modifications/deletions/renames since base_commit_sha are still captured!
+        diff_proc = _run_git(
+            ["diff", "--name-status", "-z", "-M", base_commit_sha],
+            cwd=worktree_path,
+        )
+        if diff_proc.returncode != 0:
+            raise WorktreeError(
+                f"git diff base_commit_sha 失败 ({worktree_path}): {diff_proc.stderr.decode('utf-8', errors='replace')}"
+            )
+
+        seen_tracked: set[str] = set()
+        for code, raw_p, old_p in _parse_diff_name_status_z(diff_proc.stdout):
+            norm_p = normalize_rel_path(raw_p)
+            if not norm_p or _is_internal_runtime_log(norm_p):
+                continue
+            seen_tracked.add(norm_p)
+            if code == "R" and old_p:
+                norm_old = normalize_rel_path(old_p)
+                seen_tracked.add(norm_old)
+                audit.renamed.append((norm_old, norm_p))
+            elif code == "D":
+                audit.deleted.append(norm_p)
+            elif code == "A":
+                audit.added.append(norm_p)
+            else:
+                audit.modified.append(norm_p)
+
+        # 1b. Also inspect porcelain status for untracked (`??`), ignored (`!!`), or staged-against-HEAD items
         st_proc = _run_git(
             ["status", "--porcelain=v1", "-z", "-uall", "--ignored=matching"],
             cwd=worktree_path,
@@ -180,8 +247,7 @@ class WorktreeManager:
                 f"git status 失败 ({worktree_path}): {st_proc.stderr.decode('utf-8', errors='replace')}"
             )
 
-        raw_entries = _parse_porcelain_z(st_proc.stdout)
-        for xy, raw_p, old_p in raw_entries:
+        for xy, raw_p, old_p in _parse_porcelain_z(st_proc.stdout):
             norm_p = normalize_rel_path(raw_p)
             if not norm_p or _is_internal_runtime_log(norm_p):
                 continue
@@ -189,22 +255,22 @@ class WorktreeManager:
                 audit.ignored_written.append(norm_p)
                 continue
             if xy == "??":
-                audit.untracked.append(norm_p)
+                if norm_p not in seen_tracked:
+                    audit.untracked.append(norm_p)
+                continue
+            if norm_p in seen_tracked:
                 continue
             if "R" in xy and old_p:
                 norm_old = normalize_rel_path(old_p)
                 audit.renamed.append((norm_old, norm_p))
-                continue
-            if "D" in xy:
+            elif "D" in xy:
                 audit.deleted.append(norm_p)
-                continue
-            if "A" in xy:
+            elif "A" in xy:
                 audit.added.append(norm_p)
-                continue
-            audit.modified.append(norm_p)
+            else:
+                audit.modified.append(norm_p)
 
         # Detect unstaged pure rename (deleted tracked file + identical-content untracked file)
-        # by checking git diff --name-status -M against HEAD when files were moved without `git mv`
         if audit.deleted and audit.untracked:
             self._detect_unstaged_renames(worktree_path, base_commit_sha, audit)
 
@@ -215,7 +281,9 @@ class WorktreeManager:
             if os.path.islink(full_p):
                 target = os.readlink(full_p)
                 resolved = os.path.realpath(full_p)
-                escapes = not (resolved == wt_real or resolved.startswith(wt_real + os.sep))
+                escapes = os.path.isabs(target) or not (
+                    resolved == wt_real or resolved.startswith(wt_real + os.sep)
+                )
                 audit.symlinks.append(
                     {
                         "path": rel_p,
@@ -297,12 +365,7 @@ class WorktreeManager:
         worktree_path: str,
         audit: ChangesetAudit,
     ) -> list[str]:
-        """Controlled integration of verified Worker changeset into main_repo_dir (BDD-8).
-
-        - Refuses if audit.scope_ok is False.
-        - Refuses with WorkspaceConflictError if any touched path overlaps pre-existing dirty
-          files in main_repo_dir, preserving unrelated dirty files intact.
-        """
+        """Controlled integration of verified Worker changeset into main_repo_dir (BDD-8)."""
         if not audit.scope_ok:
             raise WorktreeError(f"变更集存在作用域违规，拒绝导入主工作区: {audit.scope_violations}")
 

@@ -27,7 +27,12 @@ from agate.core.models import (
 from agate.core.states import can_fallback_candidate
 from agate.runtime.cooldown import CooldownManager
 from agate.runtime.store import RuntimeStore, utc_now_iso
-from agate.runtime.worktree import ChangesetAudit, WorkspaceConflictError, WorktreeManager
+from agate.runtime.worktree import (
+    ChangesetAudit,
+    WorkspaceConflictError,
+    WorktreeManager,
+    normalize_rel_path,
+)
 
 VerifierCallable = Callable[[Dispatch, WorkUnit, str], AssuranceRecord]
 
@@ -361,6 +366,7 @@ class RuntimeEngine:
                     artifacts=outcome.artifacts,
                     finished=True,
                 )
+                has_other_adapter_cand = False
                 if outcome.failure_class == "rate_limited_candidate":
                     self.cooldowns.record_cooldown(
                         candidate.candidate_id,
@@ -377,14 +383,31 @@ class RuntimeEngine:
                         profile.cooldown_seconds,
                         now_dt=now_dt,
                     )
+                    next_diff_cand = self.cooldowns.select_next_available_candidate(
+                        [c for c in profile.candidates if c.adapter_name != candidate.adapter_name],
+                        excluded_candidate_ids=tried_candidates,
+                        now_dt=now_dt,
+                    )
+                    has_other_adapter_cand = next_diff_cand is not None
                 elif outcome.failure_class == "quota_exhausted":
                     self.store.transition_work_unit(wu_id, "BLOCKED", reason="quota_exhausted")
                     self.store.transition_task(task.task_id, "BLOCKED", reason="quota_exhausted")
                     return last_dispatch, None
 
-                if can_fallback_candidate(outcome.failure_class) and (rel_idx + 1) < profile.max_attempts:
+                if (
+                    can_fallback_candidate(
+                        outcome.failure_class,
+                        has_other_adapter_candidate=has_other_adapter_cand,
+                    )
+                    and (rel_idx + 1) < profile.max_attempts
+                ):
                     route_reason = f"fallback_after_{outcome.failure_class}"
                     continue
+
+                if outcome.failure_class == "harness_unavailable":
+                    self.store.transition_work_unit(wu_id, "BLOCKED", reason="harness_unavailable")
+                    self.store.transition_task(task.task_id, "BLOCKED", reason="harness_unavailable")
+                    return last_dispatch, None
 
                 self.store.transition_work_unit(
                     wu_id, "FAILED", reason=f"dispatch_failed:{outcome.failure_class}"
@@ -396,9 +419,13 @@ class RuntimeEngine:
 
             # Worker execution succeeded -> audit worktree changeset (if git-isolated) & move to verification
             audit = self._maybe_inspect_worktree(disp, wu, workdir)
+            scope_fail_class = (
+                "scope_violation" if (audit is not None and not audit.scope_ok) else None
+            )
             last_dispatch = self.store.update_dispatch_state(
                 dispatch_id,
                 "SUCCEEDED",
+                failure_class=scope_fail_class,
                 artifacts=outcome.artifacts,
                 changeset=audit.to_dict() if audit is not None else None,
                 finished=True,
@@ -414,6 +441,19 @@ class RuntimeEngine:
         return last_dispatch, None
 
     # ---- Step 4: Independent Verification & Controlled Worktree Import (BDD-4, BDD-8, BDD-9) ----
+
+    def verify_work_unit(self, wu_id: str) -> AssuranceRecord:
+        """Public entrypoint to re-verify the latest Dispatch of a WorkUnit."""
+        wu = self.store.get_work_unit(wu_id)
+        if wu is None:
+            raise KeyError(f"WorkUnit 不存在: {wu_id}")
+        dispatches = self.store.list_dispatches_for_work_unit(wu_id)
+        if not dispatches:
+            raise RuntimeError(f"WorkUnit {wu_id} 无 Dispatch 记录")
+        latest = dispatches[-1]
+        workdir = latest.worktree_path or os.path.join(self.worktrees_dir, latest.dispatch_id)
+        audit = self._maybe_inspect_worktree(latest, wu, workdir)
+        return self._run_verification_for_dispatch(latest, wu, workdir, changeset_audit=audit)
 
     def _run_verification_for_dispatch(
         self,
@@ -522,25 +562,79 @@ class RuntimeEngine:
         assurances = self.store.list_assurance_records(wu_id)
         latest_assurance = assurances[-1] if assurances else None
 
-        # Case 1: Worker already succeeded, but Verifier previously crashed (verifier_crashed)
-        # -> Rerun ONLY Verifier, NEVER rerun Worker!
-        if latest.status == "SUCCEEDED" and (
-            latest_assurance is None or latest_assurance.unknown_reason == "verifier_crashed"
-        ):
-            audit = self._maybe_inspect_worktree(latest, wu, workdir)
-            new_assurance = self._run_verification_for_dispatch(
-                latest, wu, workdir, changeset_audit=audit
-            )
-            return latest, new_assurance, "rerun_verifier_only"
+        # Case 1: Worker already succeeded, check if blocked on workspace_conflict or verifier_crashed
+        if latest.status == "SUCCEEDED":
+            if (
+                latest_assurance is not None
+                and latest_assurance.verdict == "PASS"
+                and wu.status == "BLOCKED"
+                and self.worktree_manager is not None
+            ):
+                audit = self._maybe_inspect_worktree(latest, wu, workdir)
+                if audit is not None:
+                    self.worktree_manager.import_changeset_to_main(workdir, audit)
+                    self._maybe_cleanup_worktree(workdir)
+                    cur_task = self.store.get_task(wu.task_id)
+                    if cur_task is not None and cur_task.status == "BLOCKED":
+                        self.store.transition_task(wu.task_id, "ACTIVE", reason=f"resume_import:{wu_id}")
+                    self.store.transition_work_unit(wu_id, "VERIFYING", reason="resume_after_conflict_resolved")
+                    self.store.transition_work_unit(wu_id, "SUCCEEDED", reason="workspace_conflict_resolved")
+                    self.store.transition_task(wu.task_id, "COMPLETED", reason="all_work_units_succeeded")
+                    return latest, latest_assurance, "imported_after_conflict_resolved"
+
+            if latest_assurance is None or latest_assurance.unknown_reason == "verifier_crashed":
+                max_verify_retries = int(wu.recovery_policy.get("max_verify_retries", 1))
+                prior_crashes = sum(
+                    1
+                    for a in assurances
+                    if a.dispatch_id == latest.dispatch_id and a.unknown_reason == "verifier_crashed"
+                )
+                # Initial run crash counts as 1; each retry crash increments prior_crashes.
+                # When prior_crashes > max_verify_retries, budget is exhausted -> NEEDS_HUMAN_DECISION
+                if prior_crashes > max_verify_retries:
+                    rec_hd = AssuranceRecord(
+                        assurance_id=f"assure_{latest.dispatch_id}_{len(assurances) + 1}",
+                        wu_id=wu.wu_id,
+                        dispatch_id=latest.dispatch_id,
+                        verdict="NEEDS_HUMAN_DECISION",
+                        evidence=[
+                            EvidenceItem(
+                                kind="verifier_retry_budget_exhausted",
+                                observed_at=utc_now_iso(),
+                                detail=(
+                                    f"verifier_crashed retries exhausted "
+                                    f"(prior_crashes={prior_crashes}, max_verify_retries={max_verify_retries})"
+                                ),
+                            )
+                        ],
+                        verifier_meta={"reconcile": True, "budget_exhausted": True},
+                    )
+                    self.store.record_assurance(rec_hd)
+                    if wu.status != "BLOCKED":
+                        self.store.transition_work_unit(wu_id, "BLOCKED", reason="verifier_retries_exhausted")
+                    cur_task = self.store.get_task(wu.task_id)
+                    if cur_task is not None and cur_task.status != "BLOCKED":
+                        self.store.transition_task(wu.task_id, "BLOCKED", reason="verifier_retries_exhausted")
+                    return latest, rec_hd, "verifier_retry_budget_exhausted"
+
+                audit = self._maybe_inspect_worktree(latest, wu, workdir)
+                new_assurance = self._run_verification_for_dispatch(
+                    latest, wu, workdir, changeset_audit=audit
+                )
+                return latest, new_assurance, "rerun_verifier_only"
 
         # Case 2: Crash happened in CREATED->SUBMITTED window with no external_ref
-        # -> Check if all expected outputs are already present; if not, side_effect_unverifiable (NO blind retry!)
+        # -> Check if all expected outputs were genuinely produced; if not, side_effect_unverifiable (NO blind retry!)
         if latest.status == "CREATED" and not latest.external_ref:
-            if self._all_expected_outputs_exist(wu, workdir):
+            if self._all_expected_outputs_produced(latest, wu, workdir):
                 audit = self._maybe_inspect_worktree(latest, wu, workdir)
+                scope_fail_class = (
+                    "scope_violation" if (audit is not None and not audit.scope_ok) else None
+                )
                 updated = self.store.update_dispatch_state(
                     latest.dispatch_id,
                     "SUCCEEDED",
+                    failure_class=scope_fail_class,
                     artifacts=list(wu.expected_outputs),
                     changeset=audit.to_dict() if audit is not None else None,
                     finished=True,
@@ -585,9 +679,13 @@ class RuntimeEngine:
             outcome = adapter.collect(ext_ref, workdir)
             if outcome.failure_class is None and (poll_res.exit_code == 0 or outcome.exit_code == 0):
                 audit = self._maybe_inspect_worktree(latest, wu, workdir)
+                scope_fail_class = (
+                    "scope_violation" if (audit is not None and not audit.scope_ok) else None
+                )
                 updated = self.store.update_dispatch_state(
                     latest.dispatch_id,
                     "SUCCEEDED",
+                    failure_class=scope_fail_class,
                     artifacts=outcome.artifacts,
                     changeset=audit.to_dict() if audit is not None else None,
                     finished=True,
@@ -660,12 +758,16 @@ class RuntimeEngine:
         # 3c: Poll returned UNKNOWN (e.g. callback/handle lost after restart),
         # check if artifacts already landed on disk (callback_lost_artifacts_present)
         if poll_res.state == "UNKNOWN":
-            if self._all_expected_outputs_exist(wu, workdir):
+            if self._all_expected_outputs_produced(latest, wu, workdir):
                 outcome = adapter.collect(ext_ref, workdir)
                 audit = self._maybe_inspect_worktree(latest, wu, workdir)
+                scope_fail_class = (
+                    "scope_violation" if (audit is not None and not audit.scope_ok) else None
+                )
                 updated = self.store.update_dispatch_state(
                     latest.dispatch_id,
                     "SUCCEEDED",
+                    failure_class=scope_fail_class,
                     artifacts=outcome.artifacts or list(wu.expected_outputs),
                     changeset=audit.to_dict() if audit is not None else None,
                     finished=True,
@@ -702,7 +804,19 @@ class RuntimeEngine:
 
         return latest, latest_assurance, "still_running"
 
-    def _all_expected_outputs_exist(self, wu: WorkUnit, workdir: str) -> bool:
+    def _all_expected_outputs_produced(
+        self,
+        dispatch: Dispatch,
+        wu: WorkUnit,
+        workdir: str,
+    ) -> bool:
+        """Check whether all expected_outputs exist AND (in Git Worktree mode) were actually modified/added since base_commit_sha (P0-1)."""
         if not wu.expected_outputs:
             return False
-        return all(os.path.isfile(os.path.join(workdir, rel)) for rel in wu.expected_outputs)
+        if not all(os.path.isfile(os.path.join(workdir, rel)) for rel in wu.expected_outputs):
+            return False
+        audit = self._maybe_inspect_worktree(dispatch, wu, workdir)
+        if audit is not None:
+            present_changed = {p.lower() for p in audit.present_output_paths()}
+            return all(normalize_rel_path(rel).lower() in present_changed for rel in wu.expected_outputs)
+        return True

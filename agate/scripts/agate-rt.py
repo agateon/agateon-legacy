@@ -240,16 +240,7 @@ def _cmd_run(args: argparse.Namespace, store: RuntimeStore, engine: RuntimeEngin
 
 
 def _cmd_verify(args: argparse.Namespace, store: RuntimeStore, engine: RuntimeEngine) -> dict[str, Any]:
-    wu = store.get_work_unit(args.wu_id)
-    if wu is None:
-        raise KeyError(f"WorkUnit 不存在: {args.wu_id}")
-    dispatches = store.list_dispatches_for_work_unit(args.wu_id)
-    if not dispatches:
-        raise RuntimeError(f"WorkUnit {args.wu_id} 无 Dispatch 记录")
-    latest = dispatches[-1]
-    workdir = latest.worktree_path or os.path.join(engine.worktrees_dir, latest.dispatch_id)
-    audit = engine._maybe_inspect_worktree(latest, wu, workdir)
-    rec = engine._run_verification_for_dispatch(latest, wu, workdir, changeset_audit=audit)
+    rec = engine.verify_work_unit(args.wu_id)
     wu_after = store.get_work_unit(args.wu_id)
     return {
         "ok": rec.verdict == "PASS" and wu_after is not None and wu_after.status == "SUCCEEDED",
