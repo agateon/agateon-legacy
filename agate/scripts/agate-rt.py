@@ -17,6 +17,12 @@ _REPO_ROOT = os.path.abspath(os.path.join(_SCRIPT_DIR, "..", ".."))
 if _REPO_ROOT not in sys.path:
     sys.path.insert(0, _REPO_ROOT)
 
+from agate.adapters.cli_harnesses import (  # noqa: E402
+    ClaudeCodeAdapter,
+    CodexCliAdapter,
+    OpenCodeAdapter,
+)
+from agate.adapters.dsh import DshAdapter  # noqa: E402
 from agate.adapters.mock import MockBehavior, MockHarnessAdapter  # noqa: E402
 from agate.adapters.subprocess_cli import SubprocessCliAdapter  # noqa: E402
 from agate.assurance.verifier import _split_command_argv  # noqa: E402
@@ -88,6 +94,10 @@ def _build_engine(
         adapters={
             "subprocess_cli": subproc,
             "mock": mock,
+            "dsh": DshAdapter(),
+            "claude_code": ClaudeCodeAdapter(),
+            "codex": CodexCliAdapter(),
+            "opencode": OpenCodeAdapter(),
         },
         repo_dir=repo_dir,
     )
@@ -431,7 +441,10 @@ def main(argv: list[str] | None = None) -> int:
             url = srv.start_in_background()
             sys.stdout.write(canonical_json({"ok": True, "command": "serve-http", "url": url}) + "\n")
             sys.stdout.flush()
-            srv._thread.join()  # type: ignore[union-attr]
+            try:
+                srv._thread.join()  # type: ignore[union-attr]
+            except KeyboardInterrupt:
+                srv.shutdown()
             return 0
         elif args.cmd == "serve-mcp":
             ctrl = RuntimeHttpController(engine)

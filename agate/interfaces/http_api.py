@@ -19,7 +19,7 @@ import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from typing import Any
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 
 from agate.core.claims import Claim
 from agate.core.models import (
@@ -47,6 +47,7 @@ class RuntimeHttpController:
         self.engine = engine
         self.store = engine.store
         self.attention = attention_queue or HumanAttentionQueue(engine)
+        self._lock = threading.RLock()
 
     def handle_request(
         self,
@@ -55,9 +56,18 @@ class RuntimeHttpController:
         body: dict[str, Any] | None = None,
     ) -> tuple[int, dict[str, Any]]:
         """Dispatch an HTTP request and return `(status_code, json_payload)`."""
+        with self._lock:
+            return self._handle_request_unlocked(method, path, body)
+
+    def _handle_request_unlocked(
+        self,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None = None,
+    ) -> tuple[int, dict[str, Any]]:
         parsed = urlparse(path)
         clean_path = parsed.path.rstrip("/") or "/"
-        parts = [p for p in clean_path.split("/") if p]
+        parts = [unquote(p) for p in clean_path.split("/") if p]
         payload = body or {}
 
         try:

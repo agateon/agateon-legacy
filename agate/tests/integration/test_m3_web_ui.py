@@ -121,3 +121,34 @@ def test_standalone_local_web_ui_renders_timeline_evidence_and_intervention_inbo
             server.shutdown()
     finally:
         store.close()
+
+
+def test_p1_1_web_ui_onclick_prevents_js_injection_xss() -> None:
+    from agate.interfaces.web_ui import render_task_dashboard_html
+
+    evil_wu_id = "w1');alert(1);//<script>bad()</script>"
+    html_out = render_task_dashboard_html(
+        {
+            "task_id": "T-XSS",
+            "title": "XSS check",
+            "status": "BLOCKED",
+            "profile_id": "software-task",
+            "profile_version": "0.9.0",
+            "intent": {"raw_input": "test"},
+            "outcome": {"claims": []},
+            "work_units": [],
+            "attention_items": [
+                {
+                    "item_id": "attn_1",
+                    "wu_id": evil_wu_id,
+                    "category": "ASSURANCE_HUMAN_DECISION",
+                    "summary": "Check escaping",
+                    "options": ["APPROVE"],
+                }
+            ],
+            "events": [],
+        }
+    )
+    assert "resolveAttention(this.dataset.wu, this.dataset.decision)" in html_out
+    assert "<script>bad()</script>" not in html_out
+    assert "resolveAttention('w1" not in html_out

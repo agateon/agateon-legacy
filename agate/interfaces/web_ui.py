@@ -54,7 +54,7 @@ def render_task_dashboard_html(snapshot: dict[str, Any]) -> str:
         opts = [str(o) for o in (item.get("options") or [])]
         btns = " ".join(
             f"<button class='btn-action' data-wu='{wid}' data-decision='{_esc(opt)}' "
-            f"onclick=\"resolveAttention('{wid}', '{_esc(opt)}')\">{_esc(opt)}</button>"
+            f"onclick=\"resolveAttention(this.dataset.wu, this.dataset.decision)\">{_esc(opt)}</button>"
             for opt in opts
         )
         attn_rows.append(

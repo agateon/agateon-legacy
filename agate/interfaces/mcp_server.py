@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import sys
 from typing import Any, TextIO
+from urllib.parse import quote
 
 from agate.core.models import canonical_json
 from agate.interfaces.http_api import RuntimeHttpController
@@ -183,22 +184,22 @@ class AgateMcpServer:
             return self.controller.handle_request("POST", "/api/v1/work-units", args)
         if tool_name == "agate_dispatch_work_unit":
             wu_id = str(args.get("wu_id") or "")
-            return self.controller.handle_request("POST", f"/api/v1/work-units/{wu_id}/dispatch", args)
+            return self.controller.handle_request("POST", f"/api/v1/work-units/{quote(wu_id, safe='')}/dispatch", args)
         if tool_name == "agate_verify_work_unit":
             wu_id = str(args.get("wu_id") or "")
-            return self.controller.handle_request("POST", f"/api/v1/work-units/{wu_id}/verify", {})
+            return self.controller.handle_request("POST", f"/api/v1/work-units/{quote(wu_id, safe='')}/verify", {})
         if tool_name == "agate_resume_work_unit":
             wu_id = str(args.get("wu_id") or "")
-            return self.controller.handle_request("POST", f"/api/v1/work-units/{wu_id}/resume", {})
+            return self.controller.handle_request("POST", f"/api/v1/work-units/{quote(wu_id, safe='')}/resume", {})
         if tool_name == "agate_get_task_snapshot":
             task_id = str(args.get("task_id") or "")
-            return self.controller.handle_request("GET", f"/api/v1/tasks/{task_id}")
+            return self.controller.handle_request("GET", f"/api/v1/tasks/{quote(task_id, safe='')}")
         if tool_name == "agate_list_attention_items":
             task_id = str(args.get("task_id") or "")
-            return self.controller.handle_request("GET", f"/api/v1/tasks/{task_id}/attention")
+            return self.controller.handle_request("GET", f"/api/v1/tasks/{quote(task_id, safe='')}/attention")
         if tool_name == "agate_resolve_attention_item":
             wu_id = str(args.get("wu_id") or "")
-            return self.controller.handle_request("POST", f"/api/v1/attention/{wu_id}/resolve", args)
+            return self.controller.handle_request("POST", f"/api/v1/attention/{quote(wu_id, safe='')}/resolve", args)
         return 404, {"ok": False, "error": f"Unknown MCP tool: {tool_name}"}
 
     def serve_stdio(

@@ -28,14 +28,35 @@ _AUTH_OR_INFRA_SIGNALS: tuple[str, ...] = (
 )
 
 
+def _has_structured_error_marker(harness_kind: str, compact_lower: str) -> str | None:
+    if harness_kind == "claude_code":
+        if '"is_error":true' in compact_lower or '"stop_reason":"error"' in compact_lower:
+            return "infra_error"
+    elif harness_kind == "codex":
+        if '"type":"error"' in compact_lower:
+            return "infra_error"
+    elif harness_kind == "opencode" and '"type":"error"' in compact_lower:
+        return "no_parseable_output"
+    return None
+
+
 def classify_cli_harness_output(
     harness_kind: str,
     exit_code: int | None,
     stdout_text: str,
     stderr_text: str,
 ) -> str | None:
-    """Classify structured CLI output across Claude Code, Codex, and OpenCode."""
+    """Classify structured CLI output across Claude Code, Codex, and OpenCode.
+
+    When `exit_code == 0`, NEVER run bare substring scans (like "429" or "502") on
+    normal stdout prose; only fail if an explicit structured error marker is present.
+    """
     combined = (stdout_text + "\n" + stderr_text).lower()
+    compact = combined.replace(" ", "")
+    structured_err = _has_structured_error_marker(harness_kind, compact)
+
+    if exit_code == 0 and structured_err is None:
+        return None
 
     if "429" in combined or "rate_limit" in combined or "model_cooldown" in combined:
         return "rate_limited_candidate"
@@ -50,16 +71,8 @@ def classify_cli_harness_output(
         return "harness_unavailable"
     if any(sig in combined for sig in _AUTH_OR_INFRA_SIGNALS):
         return "infra_error"
-
-    if harness_kind == "claude_code":
-        if '"is_error":true' in combined.replace(" ", "") or '"stop_reason":"error"' in combined.replace(" ", ""):
-            return "infra_error"
-    elif harness_kind == "codex":
-        if '"type":"error"' in combined.replace(" ", ""):
-            return "infra_error"
-    elif harness_kind == "opencode" and '"type":"error"' in combined.replace(" ", ""):
-        return "no_parseable_output"
-
+    if structured_err is not None:
+        return structured_err
     if exit_code is not None and exit_code != 0:
         return "execution_error"
     return None

@@ -98,6 +98,26 @@ def test_cli_harness_output_classification_matrix() -> None:
         classify_cli_harness_output("opencode", 1, '{"type":"error","error":{"name":"UnknownError"}}', "")
         == "no_parseable_output"
     )
+    # 6. P1-3 regression: exit_code == 0 with prose containing "429" or "502" must return None
+    assert (
+        classify_cli_harness_output(
+            "claude_code",
+            0,
+            "Fixed HTTP 429 rate_limit retry logic and 502 handling in tests",
+            "",
+        )
+        is None
+    )
+    # 7. Structured error marker on exit_code == 0 still caught
+    assert (
+        classify_cli_harness_output(
+            "claude_code",
+            0,
+            '{"type":"result","is_error":true,"error":"429 rate_limit"}',
+            "",
+        )
+        == "rate_limited_candidate"
+    )
 
 
 @pytest.mark.windows_smoke
