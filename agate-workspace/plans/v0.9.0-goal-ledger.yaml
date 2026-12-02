@@ -139,15 +139,44 @@ slices:
       - "python3 agate/scripts/check-protocol-consistency.py --strict-errors-only"
       - "python3 -m pytest agate/tests/unit/test_runtime_core_store.py agate/tests/unit/test_runtime_engine.py agate/tests/unit/test_runtime_lease_lock.py agate/tests/integration/test_runtime_adapters.py agate/tests/integration/test_runtime_worktree_verifier.py agate/tests/integration/test_runtime_e2e.py agate/tests/unit/test_agate_package.py -q"
 
-  - id: M2-TAG0053-autonomous-loop
+  - id: M2-W1-intent-claims-profiles
     milestone: M2
     task_id: TAG0053
     branch: task/TAG0053-autonomous-fulfillment
-    title: "TAG0053：完整 Intent/Claim + 多 Profile 组合 + 多 WorkUnit 调度 + dispatch-tiers + 独立语义复核 + 人类注意力队列 + 远端 CI 与独立评审合入 main"
-    status: pending
+    title: "TAG0053 Wave 1：第一等 Claim 模型 + 范围变更三级分类器 + General/Research/Software 内置 Profile 与多 Profile 组合冲突求解器"
+    status: done
+    last_verified_at: "2026-12-02"
     depends_on: [M1-W4-cli-export-review-merge]
+    verify_commands:
+      - "ruff check agate/"
+      - "python3 agate/scripts/check-platform-assumptions.py"
+      - "python3 -m pytest agate/tests/unit/test_m2_claims_and_profiles.py -q"
+
+  - id: M2-W2-multi-wu-tiers-scheduler
+    milestone: M2
+    task_id: TAG0053
+    branch: task/TAG0053-autonomous-fulfillment
+    title: "TAG0053 Wave 2：多 WorkUnit 依赖与独立并发调度 + dispatch-tiers 动态路由接入"
+    status: pending
+    depends_on: [M2-W1-intent-claims-profiles]
+    verify_commands:
+      - "ruff check agate/"
+      - "python3 agate/scripts/check-platform-assumptions.py"
+      - "python3 -m pytest agate/tests/unit/test_m2_scheduler_and_tiers.py -q"
+
+  - id: M2-W3-semantic-reviewer-attention-review
+    milestone: M2
+    task_id: TAG0053
+    branch: task/TAG0053-autonomous-fulfillment
+    title: "TAG0053 Wave 3：广义独立 LLM 语义复核器 + 统一 Human Attention 介入队列 + 远端 CI 全绿 + 独立专家评审"
+    status: pending
+    depends_on: [M2-W2-multi-wu-tiers-scheduler]
     requires_independent_review: true
-    notes: "进入时按实测动态拆细为 2-3 个可控子切片。"
+    verify_commands:
+      - "ruff check agate/"
+      - "python3 agate/scripts/check-platform-assumptions.py"
+      - "python3 agate/scripts/check-protocol-consistency.py --strict-errors-only"
+      - "python3 -m pytest agate/tests/unit/test_m2_claims_and_profiles.py agate/tests/unit/test_m2_scheduler_and_tiers.py agate/tests/integration/test_m2_semantic_attention.py -q"
 
   - id: M3-TAG0054-harnesses-surfaces
     milestone: M3
@@ -155,7 +184,7 @@ slices:
     branch: task/TAG0054-harnesses-and-surfaces
     title: "TAG0054：DSH Adapter(ACP/Cordis插件) + Claude/Codex/OpenCode 对齐 + 本地 HTTP API / MCP / 独立 Web UI + 远端 CI 与独立评审合入 main"
     status: pending
-    depends_on: [M2-TAG0053-autonomous-loop]
+    depends_on: [M2-W3-semantic-reviewer-attention-review]
     requires_independent_review: true
     notes: "进入时按实测动态拆细为后端 API/MCP + 适配器 + 本地 Web UI 子切片。"
 

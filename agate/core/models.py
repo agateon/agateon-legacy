@@ -7,6 +7,7 @@ import json
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+from agate.core.claims import Claim
 from agate.core.states import (
     ASSURANCE_VERDICTS,
     DISPATCH_STATES,
@@ -85,16 +86,22 @@ class OutcomeSpec:
     criteria: list[OutcomeCriterion]
     non_goals: list[str] = field(default_factory=list)
     residual_risk: str = ""
+    claims: list[Claim] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if not self.criteria:
             raise ValueError("OutcomeSpec.criteria 必须包含至少 1 条可验证判定标准")
+
+    def all_claims_verified(self) -> bool:
+        """Return True if all declared claims are in VERIFIED status (or if no claims declared)."""
+        return all(c.status == "VERIFIED" for c in self.claims)
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "criteria": [c.to_dict() for c in self.criteria],
             "non_goals": list(self.non_goals),
             "residual_risk": self.residual_risk,
+            "claims": [cl.to_dict() for cl in self.claims],
         }
 
     @classmethod
@@ -102,10 +109,12 @@ class OutcomeSpec:
         if not isinstance(data, dict):
             raise ValueError("OutcomeSpec 数据必须为 dict")
         raw_criteria = data.get("criteria") or []
+        raw_claims = data.get("claims") or []
         return cls(
             criteria=[OutcomeCriterion.from_dict(c) for c in raw_criteria],
             non_goals=[str(x) for x in data.get("non_goals", [])],
             residual_risk=str(data.get("residual_risk", "")),
+            claims=[Claim.from_dict(cl) for cl in raw_claims],
         )
 
 
