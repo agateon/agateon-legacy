@@ -294,6 +294,12 @@ git commit
 >
 > **v0.73.0 起旧软链布局不再支持**：下列历史版本节中关于软链布局 / `git pull` 升级 / 软链兜底的表述仅作历史记录，不再是可执行指引；现行口径以「版本管理生命周期」节与 `### v0.73.0` 为准。
 
+### v0.90.0 — 本地有状态控制面运行时与双模演进（**无破坏性变更**）
+
+- **版本号说明**：历史仓库已存在早期 `v0.9.0`/`v0.9.1` tag（2026-07）且当前最新正式版为 `v0.83.4`；为保持 SemVer 单调递增且不覆写历史 tag，本次控制面运行时里程碑正式发布版本号为 **`v0.90.0`**。
+- **双模无感兼容**：新增 `agate/{core,profiles,runtime,adapters,assurance,interfaces}` 与 `agate/scripts/agate-rt.py`，状态独立存储在 `.agate-runtime/`；既有 `agate-workspace/tasks/`、`P0–P8` 阶段卡片与 git hooks 零改动、零破坏。
+- **可选动作**：如需试用控制面运行时，直接运行 `python3 ~/.agate/current/agate/scripts/agate-rt.py --help`；如需导入历史任务，运行 `import-legacy --tasks-dir agate-workspace/tasks`（只读，不修改历史文件）。
+
 ### v0.83.4 — DSH 0.2.x 适配（**需要动作：重跑接入**）
 
 > 实现注记：本段为版本升级记录（DSH 平台支持变更史：修正 preset 模板对 DSH ≥0.2.2-rc.5 的

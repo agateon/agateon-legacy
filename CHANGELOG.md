@@ -48,6 +48,8 @@ CHECK 17 在 CI 侧作补充（1 → ERROR，2 → WARNING），但**不是可�
 
 ## [Unreleased]
 
+## [0.90.0] - 2026-12-03
+
 ### 修复
 
 - **`agate-inject-card.py` / `agate-dispatch.py` 把卡片获取失败的原因压成一句「输出为空」**：
@@ -61,22 +63,22 @@ CHECK 17 在 CI 侧作补充（1 → ERROR，2 → WARNING），但**不是可�
 
 ### 新增
 
-- **v0.9.0 M4 历史只读导入、TPV0107 反向回归与文档体系终态治理（TAG0055）**：
+- **控制面运行时 M4：历史只读导入、反向回归、Profile 驱动规则与文档治理（TAG0055）**：
   新增 `LegacyWorkspaceImporter` 与 `agate-rt.py import-legacy`（只读导入 44 个历史任务目录与 473 条账本事件，零改写历史磁盘文件），
   落地 `TPV0104`/`TPV0105`/`TPV0107` 反向回归测试套件，新增 [`docs/guides/v0.9.0-runtime-guide.md`](docs/guides/v0.9.0-runtime-guide.md) 运行时与迁移回滚指南，
   同步更新 `README.md`、`README.zh-CN.md`、`AGENTS.md`、`docs/guides/project-map.md` 并将过时设计草案归档至 `archived/design-notes-2026-09/`。
 
-- **v0.9.0 M3 多 Harness 适配器与本地 HTTP/MCP/Web UI 产品面（TAG0054）**：
+- **控制面运行时 M3：多 Harness 适配器与本地 HTTP/MCP/Web UI 产品面（TAG0054）**：
   新增 `DshAdapter`（`dsh acp --headless` + 原生 Cordis 控制面插件桥接与契约校验）、`ClaudeCodeAdapter`、`CodexCliAdapter`、`OpenCodeAdapter` 及命令流观测器 `CmdStreamObserver`，
   并基于同一 `RuntimeEngine` 提供本地控制面 HTTP API（`LocalRuntimeHttpServer`）、JSON-RPC 2.0 MCP Server（`AgateMcpServer`）与独立本地 Web UI 仪表盘（任务时间线、WorkUnit/Evidence 视图与人类介入收件箱）。
 
-- **v0.9.0 M2 自主履约闭环（TAG0053）**：
+- **控制面运行时 M2：自主履约闭环（TAG0053）**：
   新增第一等 `Claim` 模型与三级范围变更分类器（`LOCAL_ADJUSTMENT` / `REPLAN_REQUIRED` / `HUMAN_APPROVAL_REQUIRED`），
   提供 `general-task`、`research-evidence`、`software-task` 三套内置 Profile 与 `compose_profiles` 多 Profile 组合冲突检测器，
   落地 `WorkUnitScheduler`（多 `WorkUnit` 依赖环检测与无冲突作用域并发批次调度）、`DispatchTierRouter`（`bulk`/`standard`/`deep` 动态路由）、
   强制执行者/复核者身份隔离的 `IndependentSemanticReviewer` 以及 `HumanAttentionQueue` 统一人类介入队列。
 
-- **v0.9.0 控制面 Runtime 垂直切片与 `agate-rt.py` CLI（TAG0052）**：
+- **控制面运行时 M1：核心垂直切片与 `agate-rt.py` CLI（TAG0052）**：
   新增 `agate/{core,profiles,runtime,adapters,assurance}` 运行时内核与 `agate/scripts/agate-rt.py` 统一命令行入口，
   支持结构化 `Task`/`WorkUnit`/`Dispatch`/`AssuranceRecord`/`Event` 单事务 SQLite WAL 持久化、
   `ProfileSpec` 契约哈希冻结、`MockHarnessAdapter` 与真实子进程 `SubprocessCliAdapter`、

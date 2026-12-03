@@ -458,7 +458,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--semantic-review",
         action="store_true",
         default=False,
-        help="Enable IndependentSemanticReviewer after deterministic verification",
+        help="Enable IndependentSemanticReviewer (built-in evidence-backed Claim evaluator + pluggable backend_fn; external LLM caller not bundled in CLI)",
     )
     p.add_argument(
         "--reviewer-candidate",

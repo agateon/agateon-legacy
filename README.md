@@ -8,7 +8,7 @@
 # Agateon
 > An Intent-to-Outcome AI agent control-plane runtime that verifies autonomous work the way a build system verifies a compiler.
 
-[![version](https://img.shields.io/badge/version-v0.83.4-blue)](https://github.com/randomgitsrc/agateon)
+[![version](https://img.shields.io/badge/version-v0.90.0-blue)](https://github.com/randomgitsrc/agateon)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [English](README.md) | [中文](README.zh-CN.md)
@@ -60,7 +60,7 @@ Full runtime architecture, CLI reference, and migration playbook: [`docs/guides/
    ```bash
    install.sh --versions                                  # enter versioned layout explicitly
    python3 ~/.agate/scripts/agate-install.py latest       # update to the latest version (idempotent)
-   python3 ~/.agate/scripts/agate-install.py v0.83.4      # pin a specific version
+   python3 ~/.agate/scripts/agate-install.py v0.90.0      # pin a specific version
    python3 ~/.agate/scripts/agate-install.py --check      # environment probe
    ```
 2. **Run a task with the v0.9.0 Control-Plane Runtime (`agate-rt.py`):**

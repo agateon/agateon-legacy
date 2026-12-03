@@ -8,7 +8,7 @@
 # Agateon
 > 一套面向 AI Agent 的 Intent-to-Outcome 有状态控制面运行时，用构建系统验证编译器的方式验证自主执行结果。
 
-[![version](https://img.shields.io/badge/version-v0.83.4-blue)](https://github.com/randomgitsrc/agateon)
+[![version](https://img.shields.io/badge/version-v0.90.0-blue)](https://github.com/randomgitsrc/agateon)
 [![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [English](README.md) | [中文](README.zh-CN.md)
@@ -60,7 +60,7 @@ Dispatch（冻结契约 SHA-256 · 注入角色模板 · Git Worktree 或 worksp
    ```bash
    install.sh --versions                                  # 显式进入版本管理布局
    python3 ~/.agate/scripts/agate-install.py latest       # 更新到最新版（幂等）
-   python3 ~/.agate/scripts/agate-install.py v0.83.4      # 钉指定版本
+   python3 ~/.agate/scripts/agate-install.py v0.90.0      # 钉指定版本
    python3 ~/.agate/scripts/agate-install.py --check      # 环境探测
    ```
 2. **使用 v0.9.0 控制面运行时（`agate-rt.py`）跑通任务：**

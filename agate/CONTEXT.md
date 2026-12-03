@@ -17,7 +17,7 @@
 | `HumanAttentionQueue` | SQLite 持久化的统一人工介入队列，收敛范围越界、工作区冲突、无证据 Claim 与 `NEEDS_HUMAN_DECISION`，支持 `APPROVE` / `REJECT` / `RETRY` | `agate/runtime/attention.py` |
 | `ExecutionAdapter` | 可插拔执行适配器接口，统一封装多 Harness CLI / Headless / Subprocess / Mock 的启动、轮询、取消与结果采集 | `agate/adapters/` |
 | `DeterministicVerifier` | 运行在 Worker 上下文之外的独立确定性校验器，通过非 shell `argv` 执行验证命令并核验产物 SHA-256 与变更集边界 | `agate/assurance/verifier.py` |
-| `IndependentSemanticReviewer` | 独立语义复核器，代码层强制禁止同一 candidate 自审（`ReviewerIndependenceError`），过滤非实质文书噪音并核验 `Claim` 证据绑定 | `agate/assurance/semantic_reviewer.py` |
+| `IndependentSemanticReviewer` | 独立语义复核框架：内置确定性证据/Claim 核验器并强制禁止同 candidate 自审（`ReviewerIndependenceError`），预留可插拔 `backend_fn`（`SemanticBackendCallable`）供接入外部 LLM 复核后端（CLI 默认未内置外部 LLM 调用器） | `agate/assurance/semantic_reviewer.py` |
 | `agate-rt.py` | 控制面运行时薄 CLI 入口，提供 `create` / `plan` / `schedule` / `dispatch` / `attention` / `resume` / `serve-http` / `serve-mcp` / `import-legacy` / `export-ledger` 等全部操作 | `agate/scripts/agate-rt.py` |
 
 ## 经典 Markdown 协议术语（P0–P8 兼容模式）

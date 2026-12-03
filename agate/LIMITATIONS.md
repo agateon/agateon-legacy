@@ -18,9 +18,9 @@
 控制面可以机械保证“验证命令确实在隔离环境里跑过、产出哈希一致、文件范围未越界”，但无法替你补齐缺失的业务断言。若 `VerifySpec` 过松或测试用例本身存在盲区，验证通过只代表“满足了已声明的标准”。
 **工程实践**：高风险变更（数据迁移、权限、资金逻辑）应声明明确的 `VerifySpec` 与 `Claim`，必要时开启 `--semantic-review` 并在 Human Attention Queue 保留人工终审。
 
-### 2. 异源独立复核取决于你配置的候选池
-控制面运行时强制隔离 Worker 与 Reviewer 候选 ID，并支持跨 Harness 适配器与动态 `dispatch-tiers` 路由。但如果你只为所有候选配置了同一个底层模型，同一训练分布下的共性盲区仍可能重叠。
-**工程实践**：对关键复核环节配置跨模型或跨厂商候选，即可获得真正的异源独立视角。
+### 2. 独立语义复核的当前边界（内置核验器 + 可插拔 LLM 接口）
+`IndependentSemanticReviewer` 已在代码层强制隔离 Worker 与 Reviewer 候选 ID（同 ID 抛 `ReviewerIndependenceError`），内置基于产物与 `.agate-claims.json` 的确定性证据/Claim 核验器，并预留可插拔 `backend_fn`（`SemanticBackendCallable`）接口；但 `agate-rt.py --semantic-review` 目前**尚未内置**自动调用外部 LLM API 或独立 Reviewer CLI 的默认后端。
+**工程实践**：需要真正异源 LLM 语义复核时，通过 Python 侧注入 `backend_fn` 调用异源模型，或在 Human Attention Queue 结合跨模型候选人工终审。
 
 ### 3. 本地单机控制面，非多租户分布式沙箱
 Agateon 采用本地 SQLite WAL + 本机子进程 / Git Worktree 隔离，刻意不做外部数据库、常驻守护进程或重型编排集群，换取零运维与单机可审计。它**不是**操作系统级强安全沙箱，也不内置多租户权限控制（RBAC）。
