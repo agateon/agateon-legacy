@@ -46,7 +46,7 @@ v0.9.0 在完整兼容既有 `P0–P8` + `P6.5` Markdown 协议的前提下，�
   - 产品面服务：`serve-http`（本地 JSON HTTP API + 独立 Web UI `/ui` 与多任务切换栏）、`serve-mcp`（JSON-RPC 2.0 stdio MCP Server）
 - **核心子包布局**：
   - `core/`：5 个核心持久化实体（`Task` / `WorkUnit` / `Dispatch` / `AssuranceRecord` / `Event`）、4 态裁决状态机与 `Claim`/范围变更分类器
-  - `profiles/`：内置 Profile（`general-task` / `research-evidence` / `software-task`）与确定性多 Profile 组合器
+  - `profiles/`：内置 Profile（`general-task` / `research-evidence` / `software-task`）与确定性多 Profile 组合器（按取严原则合并 `isolation_mode`、`assurance_rules`、`default_verify_commands` 与 `role_templates`，并在派发时自动注入 Context View 与验证门禁）
   - `runtime/`：`RuntimeStore`（SQLite WAL）、`RuntimeEngine`、`WorktreeManager`、`WorkUnitScheduler`、`DispatchTierRouter`、`HumanAttentionQueue`、`CooldownManager`、`exporter` / `importer`
   - `assurance/`：`DeterministicVerifier`（独立确定性校验）与 `IndependentSemanticReviewer`（独立语义复核）
   - `adapters/`：DSH / Claude Code / Codex / OpenCode / Subprocess CLI / Mock 适配器与命令流观测器

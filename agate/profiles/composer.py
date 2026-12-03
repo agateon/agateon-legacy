@@ -67,6 +67,30 @@ def compose_profiles(profiles: list[ProfileSpec]) -> ProfileSpec:
     cooldown_seconds = max(p.cooldown_seconds for p in profiles)
     verify_timeout = max(p.default_verify_timeout_seconds for p in profiles)
 
+    # Strictest-wins composition for isolation & assurance rules (never downgrade safety)
+    isolation_mode = (
+        "git_worktree" if any(p.isolation_mode == "git_worktree" for p in profiles) else "workspace"
+    )
+    require_worktree_scope_audit = any(p.require_worktree_scope_audit for p in profiles)
+    require_claims_evidence = any(p.require_claims_evidence for p in profiles)
+    require_semantic_review = any(p.require_semantic_review for p in profiles)
+
+    merged_verify_cmds: list[str] = []
+    for p in profiles:
+        for cmd in p.default_verify_commands:
+            if cmd and cmd not in merged_verify_cmds:
+                merged_verify_cmds.append(cmd)
+
+    merged_roles: dict[str, list[str]] = {}
+    for p in profiles:
+        for role_name, tpl in sorted(p.role_templates.items()):
+            if not tpl.strip():
+                continue
+            merged_roles.setdefault(role_name, []).append(f"[{p.profile_id}] {tpl.strip()}")
+    composed_role_templates = {
+        role_name: "\n\n".join(parts) for role_name, parts in sorted(merged_roles.items())
+    }
+
     manifest = {
         "composed_profile_id": composed_id,
         "constituents": [
@@ -81,6 +105,12 @@ def compose_profiles(profiles: list[ProfileSpec]) -> ProfileSpec:
         "max_attempts": max_attempts,
         "cooldown_seconds": cooldown_seconds,
         "default_verify_timeout_seconds": verify_timeout,
+        "isolation_mode": isolation_mode,
+        "default_verify_commands": merged_verify_cmds,
+        "require_worktree_scope_audit": require_worktree_scope_audit,
+        "require_claims_evidence": require_claims_evidence,
+        "require_semantic_review": require_semantic_review,
+        "role_templates": composed_role_templates,
     }
     composed_sha = lf_normalized_sha256(canonical_json(manifest))
 
@@ -93,6 +123,12 @@ def compose_profiles(profiles: list[ProfileSpec]) -> ProfileSpec:
         max_attempts=max_attempts,
         cooldown_seconds=cooldown_seconds,
         default_verify_timeout_seconds=verify_timeout,
+        isolation_mode=isolation_mode,
+        default_verify_commands=merged_verify_cmds,
+        require_worktree_scope_audit=require_worktree_scope_audit,
+        require_claims_evidence=require_claims_evidence,
+        require_semantic_review=require_semantic_review,
+        role_templates=composed_role_templates,
         raw_content_sha256=composed_sha,
     )
 

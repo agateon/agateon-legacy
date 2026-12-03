@@ -189,6 +189,12 @@ class ProfileSpec:
     max_attempts: int = 2
     cooldown_seconds: int = 120
     default_verify_timeout_seconds: int = 120
+    isolation_mode: str = "git_worktree"
+    default_verify_commands: list[str] = field(default_factory=list)
+    require_worktree_scope_audit: bool = True
+    require_claims_evidence: bool = False
+    require_semantic_review: bool = False
+    role_templates: dict[str, str] = field(default_factory=dict)
     raw_content_sha256: str = ""
 
     def __post_init__(self) -> None:
@@ -196,6 +202,8 @@ class ProfileSpec:
             raise ValueError("ProfileSpec 必须声明非空 profile_id 与 profile_version")
         if not self.candidates:
             raise ValueError("ProfileSpec.candidates 必须声明至少 1 个候选")
+        if self.isolation_mode not in ("git_worktree", "workspace"):
+            raise ValueError(f"不支持的 isolation_mode: {self.isolation_mode!r}")
 
     def compute_sha256(self) -> str:
         if self.raw_content_sha256:
@@ -209,6 +217,12 @@ class ProfileSpec:
             "max_attempts": self.max_attempts,
             "cooldown_seconds": self.cooldown_seconds,
             "default_verify_timeout_seconds": self.default_verify_timeout_seconds,
+            "isolation_mode": self.isolation_mode,
+            "default_verify_commands": list(self.default_verify_commands),
+            "require_worktree_scope_audit": self.require_worktree_scope_audit,
+            "require_claims_evidence": self.require_claims_evidence,
+            "require_semantic_review": self.require_semantic_review,
+            "role_templates": dict(sorted(self.role_templates.items())),
         }
         return lf_normalized_sha256(canonical_json(payload))
 

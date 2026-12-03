@@ -58,6 +58,34 @@ def load_profile_from_yaml_text(yaml_text: str, source_name: str = "<memory>") -
     if cooldown_seconds < 0:
         raise ProfileLoadError(f"Profile {source_name} cooldown_seconds 不能为负数")
 
+    isolation_mode = str(raw.get("isolation_mode") or "git_worktree").strip()
+    if isolation_mode not in ("git_worktree", "workspace"):
+        raise ProfileLoadError(
+            f"Profile {source_name} isolation_mode 非法: {isolation_mode!r} (须为 git_worktree 或 workspace)"
+        )
+
+    raw_assurance = raw.get("assurance_rules") or {}
+    if not isinstance(raw_assurance, dict):
+        raise ProfileLoadError(f"Profile {source_name} assurance_rules 必须为字典")
+    require_worktree_scope_audit = bool(
+        raw_assurance.get("require_worktree_scope_audit", isolation_mode == "git_worktree")
+    )
+    require_claims_evidence = bool(raw_assurance.get("require_claims_evidence", False))
+    require_semantic_review = bool(raw_assurance.get("require_semantic_review", False))
+    raw_default_cmds = raw_assurance.get("default_verify_commands") or []
+    if not isinstance(raw_default_cmds, list):
+        raise ProfileLoadError(f"Profile {source_name} default_verify_commands 必须为列表")
+    default_verify_commands = [str(c).strip() for c in raw_default_cmds if str(c).strip()]
+
+    raw_roles = raw.get("role_templates") or {}
+    if not isinstance(raw_roles, dict):
+        raise ProfileLoadError(f"Profile {source_name} role_templates 必须为字典")
+    role_templates = {
+        str(k).strip(): str(v).strip()
+        for k, v in raw_roles.items()
+        if str(k).strip() and str(v).strip()
+    }
+
     content_sha256 = lf_normalized_sha256(yaml_text)
     return ProfileSpec(
         profile_id=profile_id,
@@ -68,6 +96,12 @@ def load_profile_from_yaml_text(yaml_text: str, source_name: str = "<memory>") -
         max_attempts=max_attempts,
         cooldown_seconds=cooldown_seconds,
         default_verify_timeout_seconds=default_verify_timeout_seconds,
+        isolation_mode=isolation_mode,
+        default_verify_commands=default_verify_commands,
+        require_worktree_scope_audit=require_worktree_scope_audit,
+        require_claims_evidence=require_claims_evidence,
+        require_semantic_review=require_semantic_review,
+        role_templates=role_templates,
         raw_content_sha256=content_sha256,
     )
 

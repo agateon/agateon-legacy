@@ -1,12 +1,24 @@
-# Agateon v0.9.0 M2 Builtin Profile: general-task
+# Agateon v0.9.0 Builtin Profile: general-task
 schema_version: "1.0"
 profile_id: "general-task"
-profile_version: "0.9.0-m2"
+profile_version: "0.9.0"
 policy_version: "1.0"
-description: "Lightweight general fulfillment profile for everyday operational, analysis, and authoring tasks."
+description: "Lightweight general fulfillment profile for everyday operational, analysis, and authoring tasks without requiring Git worktrees."
+isolation_mode: "workspace"
 max_attempts: 2
 cooldown_seconds: 60
 default_verify_timeout_seconds: 90
+assurance_rules:
+  require_worktree_scope_audit: false
+  require_claims_evidence: false
+  require_semantic_review: false
+  default_verify_commands: []
+role_templates:
+  worker: |
+    Produce the declared expected_outputs concisely and accurately against OutcomeSpec.criteria.
+    State any explicit assumptions clearly without expanding scope beyond the WorkUnit objective.
+  reviewer: |
+    Check deliverable completeness, internal consistency, and alignment with OutcomeSpec.criteria.
 candidates:
   - candidate_id: "primary"
     adapter_name: "subprocess_cli"

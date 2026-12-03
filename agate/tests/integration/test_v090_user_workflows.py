@@ -1,4 +1,4 @@
-"""End-to-end user-workflow integration tests for Agateon v0.9.0 CLI, HTTP API, MCP, and Web UI."""
+"""End-to-end user-workflow integration tests for Agateon v0.9.0 CLI, HTTP API, MCP, Web UI, and Profile-driven policies."""
 
 from __future__ import annotations
 
@@ -9,8 +9,18 @@ from pathlib import Path
 
 import pytest
 from agate.adapters.mock import MockBehavior, MockHarnessAdapter
+from agate.core.claims import Claim
+from agate.core.models import (
+    IntentSpec,
+    OutcomeCriterion,
+    OutcomeSpec,
+    ScopeSpec,
+    VerifySpec,
+)
 from agate.interfaces.http_api import RuntimeHttpController
 from agate.interfaces.mcp_server import AgateMcpServer
+from agate.profiles.composer import resolve_and_compose_profiles
+from agate.profiles.loader import load_builtin_profile, load_profile_from_yaml_text
 from agate.runtime.engine import RuntimeEngine
 from agate.runtime.store import RuntimeStore
 
@@ -28,7 +38,7 @@ def _init_git_repo(repo: Path) -> None:
     subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=repo, check=True)
 
 
-def _run_cli(repo: Path, db_path: Path, *args: str) -> dict:
+def _run_cli(repo: Path, db_path: Path, *args: str, expect_ok: bool = True) -> dict:
     cmd = [
         sys.executable,
         str(AGATE_RT),
@@ -39,7 +49,8 @@ def _run_cli(repo: Path, db_path: Path, *args: str) -> dict:
         *args,
     ]
     proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
-    assert proc.returncode == 0, f"CLI failed ({proc.returncode}): stdout={proc.stdout}\nstderr={proc.stderr}"
+    if expect_ok:
+        assert proc.returncode == 0, f"CLI failed ({proc.returncode}): stdout={proc.stdout}\nstderr={proc.stderr}"
     return json.loads(proc.stdout)
 
 
@@ -62,7 +73,7 @@ def test_cli_v090_full_user_workflow_compose_schedule_attention_list(tmp_path: P
         "--intent",
         "Deliver two sequential WorkUnits with composed profile",
         "--profile",
-        "research-evidence+software-task",
+        "general-task+software-task",
         "--criterion",
         "Both steps verified",
         "--claim",
@@ -130,6 +141,127 @@ def test_cli_v090_full_user_workflow_compose_schedule_attention_list(tmp_path: P
 
 
 @pytest.mark.windows_smoke
+def test_profile_driven_isolation_role_templates_and_assurance_gates(tmp_path: Path) -> None:
+    """Verify Profiles drive isolation_mode, role templates in context views, default verify commands, and claim/semantic gates."""
+    # 1. Builtin profiles declare distinct isolation modes, assurance rules, and role templates
+    p_gen = load_builtin_profile("general-task")
+    p_res = load_builtin_profile("research-evidence")
+    p_sw = load_builtin_profile("software-task")
+    assert p_gen.isolation_mode == "workspace"
+    assert p_res.isolation_mode == "workspace"
+    assert p_sw.isolation_mode == "git_worktree"
+    assert p_res.require_claims_evidence is True
+    assert p_res.require_semantic_review is True
+    assert "worker" in p_sw.role_templates and "reviewer" in p_sw.role_templates
+
+    # 2. Composing research-evidence+software-task applies strictest-wins semantics
+    composed = resolve_and_compose_profiles(["research-evidence+software-task"])
+    assert composed.isolation_mode == "git_worktree"
+    assert composed.require_worktree_scope_audit is True
+    assert composed.require_claims_evidence is True
+    assert composed.require_semantic_review is True
+    assert "[research-evidence]" in composed.role_templates["worker"]
+    assert "[software-task]" in composed.role_templates["worker"]
+
+    # 3. general-task runs cleanly in a non-git workspace (no git worktree required)
+    non_git_dir = tmp_path / "non_git_workspace"
+    non_git_dir.mkdir()
+    store = RuntimeStore(tmp_path / "runtime.sqlite")
+    try:
+        adapter = MockHarnessAdapter(default_behavior=MockBehavior(poll_state="EXITED", exit_code=0, write_files={"checklist.md": "# Checklist\n- Done\n", "report.md": "# Report\n"}))
+        engine = RuntimeEngine(
+            store=store,
+            runtime_dir=str(tmp_path / "rt"),
+            adapters={"mock": adapter, "subprocess_cli": adapter},
+            repo_dir=str(non_git_dir),
+        )
+        engine.create_task(
+            "T-GEN",
+            "Non-Git General Task",
+            IntentSpec(raw_input="Draft operational checklist"),
+            OutcomeSpec(criteria=[OutcomeCriterion("c1", "Checklist delivered")]),
+            p_gen,
+        )
+        engine.plan_work_unit(
+            "WU-GEN-1",
+            "T-GEN",
+            "Write checklist",
+            ScopeSpec(included_paths=["checklist.md"]),
+            ["checklist.md"],
+            VerifySpec(commands=[]),
+            profile_id="general-task",
+        )
+        disp_gen, rec_gen = engine.execute_work_unit("WU-GEN-1", p_gen)
+        assert rec_gen is not None and rec_gen.verdict == "PASS"
+        # Context view embeds Profile Role Instructions
+        view_text = Path(disp_gen.context_view_path).read_text(encoding="utf-8")
+        assert "## 4. Profile Role Instructions & Assurance Rules" in view_text
+        assert "### Role Template: `worker`" in view_text
+
+        # 4. research-evidence without semantic reviewer fail-closes to NEEDS_HUMAN_DECISION
+        engine.create_task(
+            "T-RES",
+            "Research Task",
+            IntentSpec(raw_input="Verify market hypothesis"),
+            OutcomeSpec(
+                criteria=[OutcomeCriterion("c1", "Evidence backed")],
+                claims=[Claim("cl1", "Market grew 20%")],
+            ),
+            p_res,
+        )
+        engine.plan_work_unit(
+            "WU-RES-1",
+            "T-RES",
+            "Gather evidence",
+            ScopeSpec(included_paths=["report.md"]),
+            ["report.md"],
+            VerifySpec(commands=[]),
+            profile_id="research-evidence",
+        )
+        _disp_res, rec_res = engine.execute_work_unit("WU-RES-1", p_res)
+        assert rec_res is not None
+        assert rec_res.verdict == "NEEDS_HUMAN_DECISION"
+        assert any(ev.kind == "profile_semantic_review_required" for ev in rec_res.evidence)
+
+        # 5. Custom profile default_verify_commands are automatically executed
+        custom_prof = load_profile_from_yaml_text(
+            """
+profile_id: "strict-check"
+profile_version: "1.0"
+isolation_mode: "workspace"
+assurance_rules:
+  require_worktree_scope_audit: false
+  default_verify_commands:
+    - "python3 -c 'import sys; sys.exit(1)'"
+candidates:
+  - candidate_id: "primary"
+    adapter_name: "subprocess_cli"
+""",
+            source_name="strict-check.yaml",
+        )
+        engine.create_task(
+            "T-CUSTOM",
+            "Custom Default Verify",
+            IntentSpec(raw_input="Run profile default verify command"),
+            OutcomeSpec(criteria=[OutcomeCriterion("c1", "Default cmd runs")]),
+            custom_prof,
+        )
+        engine.plan_work_unit(
+            "WU-CUST-1",
+            "T-CUSTOM",
+            "Execute with empty WU verify_spec",
+            ScopeSpec(included_paths=["a.txt"]),
+            [],
+            VerifySpec(commands=[]),
+            profile_id="strict-check",
+        )
+        _disp_c, rec_c = engine.execute_work_unit("WU-CUST-1", custom_prof)
+        assert rec_c is not None and rec_c.verdict == "FAIL"
+    finally:
+        store.close()
+
+
+@pytest.mark.windows_smoke
 def test_http_mcp_webui_multi_task_and_wave_scheduling(tmp_path: Path) -> None:
     """Verify HTTP API, MCP Server, and Web UI all support task listing, wave scheduling, and task switching."""
     repo = tmp_path / "repo"
@@ -142,7 +274,12 @@ def test_http_mcp_webui_multi_task_and_wave_scheduling(tmp_path: Path) -> None:
                 exit_code=0,
             )
         )
-        engine = RuntimeEngine(store=store, runtime_dir=str(tmp_path / "rt"), adapters={"mock": adapter, "subprocess_cli": adapter}, repo_dir=str(repo))
+        engine = RuntimeEngine(
+            store=store,
+            runtime_dir=str(tmp_path / "rt"),
+            adapters={"mock": adapter, "subprocess_cli": adapter},
+            repo_dir=str(repo),
+        )
         ctrl = RuntimeHttpController(engine)
         mcp = AgateMcpServer(ctrl)
 

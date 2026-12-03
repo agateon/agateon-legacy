@@ -79,7 +79,25 @@ def render_context_view_markdown(
         ),
         "```",
         "",
+        "## 4. Profile Role Instructions & Assurance Rules",
+        "```json",
+        canonical_json(
+            {
+                "isolation_mode": profile.isolation_mode,
+                "require_worktree_scope_audit": profile.require_worktree_scope_audit,
+                "require_claims_evidence": profile.require_claims_evidence,
+                "require_semantic_review": profile.require_semantic_review,
+                "default_verify_commands": list(profile.default_verify_commands),
+            }
+        ),
+        "```",
+        "",
     ]
+    if profile.role_templates:
+        for rname, rtpl in sorted(profile.role_templates.items()):
+            lines.append(f"### Role Template: `{rname}`")
+            lines.append(rtpl)
+            lines.append("")
     return "\n".join(lines)
 
 
@@ -269,11 +287,23 @@ class RuntimeEngine:
             )
 
             base_commit_sha: str | None = None
-            if self.worktree_manager is not None:
+            if self.worktree_manager is not None and profile.isolation_mode == "git_worktree":
                 workdir, base_commit_sha = self.worktree_manager.create_worktree(dispatch_id)
             else:
                 workdir = os.path.join(self.worktrees_dir, dispatch_id)
                 os.makedirs(workdir, exist_ok=True)
+
+            merged_cmds = list(wu.verify_spec.commands)
+            for cmd in profile.default_verify_commands:
+                if cmd and cmd not in merged_cmds:
+                    merged_cmds.append(cmd)
+            effective_verify_spec = VerifySpec(
+                commands=merged_cmds,
+                timeout_seconds=max(
+                    wu.verify_spec.timeout_seconds,
+                    profile.default_verify_timeout_seconds,
+                ),
+            )
 
             view_text = render_context_view_markdown(task, wu, profile, candidate, dispatch_id)
             view_path = os.path.join(self.views_dir, f"{dispatch_id}.md")
@@ -297,7 +327,7 @@ class RuntimeEngine:
                 objective=wu.objective,
                 scope=wu.scope,
                 expected_outputs=wu.expected_outputs,
-                verify_spec=wu.verify_spec,
+                verify_spec=effective_verify_spec,
             )
             disp = Dispatch(
                 dispatch_id=dispatch_id,
@@ -448,7 +478,7 @@ class RuntimeEngine:
                 finished=True,
             )
             assurance = self._run_verification_for_dispatch(
-                last_dispatch, wu, workdir, changeset_audit=audit
+                last_dispatch, wu, workdir, changeset_audit=audit, profile=profile
             )
             # CRITICAL BDD-5 invariant: If Assurance is FAIL (business/verification failure),
             # NEVER fallback to another candidate model!
@@ -478,6 +508,7 @@ class RuntimeEngine:
         wu: WorkUnit,
         workdir: str,
         changeset_audit: ChangesetAudit | None = None,
+        profile: ProfileSpec | None = None,
     ) -> AssuranceRecord:
         cur_task = self.store.get_task(wu.task_id)
         if cur_task is not None and cur_task.status in ("READY", "BLOCKED", "FAILED", "COMPLETED"):
@@ -491,9 +522,32 @@ class RuntimeEngine:
             if self._verifier_fn is not None:
                 record = self._verifier_fn(dispatch, wu, workdir)
             else:
+                effective_wu = wu
+                if profile is not None and profile.default_verify_commands:
+                    merged_cmds = list(wu.verify_spec.commands)
+                    for cmd in profile.default_verify_commands:
+                        if cmd and cmd not in merged_cmds:
+                            merged_cmds.append(cmd)
+                    effective_wu = WorkUnit(
+                        wu_id=wu.wu_id,
+                        task_id=wu.task_id,
+                        objective=wu.objective,
+                        profile_bindings=wu.profile_bindings,
+                        scope=wu.scope,
+                        expected_outputs=wu.expected_outputs,
+                        verify_spec=VerifySpec(
+                            commands=merged_cmds,
+                            timeout_seconds=max(
+                                wu.verify_spec.timeout_seconds,
+                                profile.default_verify_timeout_seconds,
+                            ),
+                        ),
+                        recovery_policy=wu.recovery_policy,
+                        status=wu.status,
+                    )
                 record = self.deterministic_verifier.verify(
                     dispatch,
-                    wu,
+                    effective_wu,
                     workdir,
                     changeset_audit=changeset_audit,
                     seq_no=seq_no,
@@ -509,6 +563,62 @@ class RuntimeEngine:
                             record,
                             seq_no=seq_no,
                         )
+                elif (
+                    record.verdict == "PASS"
+                    and profile is not None
+                    and profile.require_semantic_review
+                ):
+                    record = AssuranceRecord(
+                        assurance_id=record.assurance_id,
+                        wu_id=record.wu_id,
+                        dispatch_id=record.dispatch_id,
+                        verdict="NEEDS_HUMAN_DECISION",
+                        unknown_reason=record.unknown_reason,
+                        evidence=[
+                            *record.evidence,
+                            EvidenceItem(
+                                kind="profile_semantic_review_required",
+                                observed_at=utc_now_iso(),
+                                detail=(
+                                    f"Profile {profile.profile_id!r} requires independent semantic review "
+                                    "(--semantic-review / IndependentSemanticReviewer) before auto-passing."
+                                ),
+                            )
+                        ],
+                        verifier_meta=dict(record.verifier_meta, profile_policy_escalated=True),
+                    )
+                if (
+                    record.verdict == "PASS"
+                    and profile is not None
+                    and profile.require_claims_evidence
+                ):
+                    cur_t = self.store.get_task(wu.task_id)
+                    if cur_t is not None and cur_t.outcome.claims:
+                        unbacked = [
+                            c.claim_id
+                            for c in cur_t.outcome.claims
+                            if c.status != "VERIFIED" or not c.evidence_refs
+                        ]
+                        if unbacked:
+                            record = AssuranceRecord(
+                                assurance_id=record.assurance_id,
+                                wu_id=record.wu_id,
+                                dispatch_id=record.dispatch_id,
+                                verdict="NEEDS_HUMAN_DECISION",
+                                unknown_reason=record.unknown_reason,
+                                evidence=[
+                                    *record.evidence,
+                                    EvidenceItem(
+                                        kind="profile_claims_evidence_gate",
+                                        observed_at=utc_now_iso(),
+                                        detail=(
+                                            f"Profile {profile.profile_id!r} requires evidence-backed claims; "
+                                            f"unverified/unbacked claims: {unbacked}"
+                                        ),
+                                    )
+                                ],
+                                verifier_meta=dict(record.verifier_meta, claims_gate_escalated=True),
+                            )
         except Exception as exc:
             # Verifier itself crashed -> record UNKNOWN(verifier_crashed), do not rerun worker!
             record = AssuranceRecord(
