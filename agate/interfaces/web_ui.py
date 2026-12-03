@@ -13,13 +13,17 @@ from __future__ import annotations
 
 import html
 from typing import Any
+from urllib.parse import quote
 
 
 def _esc(val: Any) -> str:
     return html.escape(str(val if val is not None else ""))
 
 
-def render_task_dashboard_html(snapshot: dict[str, Any]) -> str:
+def render_task_dashboard_html(
+    snapshot: dict[str, Any],
+    all_tasks: list[dict[str, Any]] | None = None,
+) -> str:
     """Render a complete standalone HTML page for a Task snapshot from `RuntimeHttpController`."""
     task_id = _esc(snapshot.get("task_id", "UNKNOWN"))
     title = _esc(snapshot.get("title", ""))
@@ -31,6 +35,24 @@ def render_task_dashboard_html(snapshot: dict[str, Any]) -> str:
     work_units = snapshot.get("work_units") or []
     attention_items = snapshot.get("attention_items") or []
     events = snapshot.get("events") or []
+
+    switcher_links: list[str] = []
+    for t_item in all_tasks or []:
+        tid_raw = str(t_item.get("task_id", ""))
+        tid_esc = _esc(tid_raw)
+        tst_esc = _esc(t_item.get("status", ""))
+        active_cls = " task-tab-active" if tid_raw == str(snapshot.get("task_id", "")) else ""
+        switcher_links.append(
+            f"<a class='task-tab{active_cls}' href='/ui/tasks/{quote(tid_raw, safe='')}'>"
+            f"<code>{tid_esc}</code> <span class='badge'>{tst_esc}</span></a>"
+        )
+    switcher_html = (
+        f"<nav id='task-switcher' aria-label='Tasks'><strong>Tasks ({len(switcher_links)}):</strong> "
+        + " ".join(switcher_links)
+        + "</nav>"
+        if switcher_links
+        else ""
+    )
 
     claims_rows: list[str] = []
     for cl in outcome.get("claims") or []:
@@ -123,9 +145,13 @@ def render_task_dashboard_html(snapshot: dict[str, Any]) -> str:
     table {{ width: 100%; border-collapse: collapse; font-size: 13px; }}
     th, td {{ text-align: left; padding: 6px 8px; border-bottom: 1px solid #e2e8f0; }}
     button.btn-action {{ cursor: pointer; padding: 4px 10px; margin-right: 6px; border-radius: 4px; border: 1px solid #475569; }}
+    nav#task-switcher {{ display: flex; flex-wrap: wrap; align-items: center; gap: 8px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px 16px; margin-bottom: 16px; font-size: 13px; }}
+    a.task-tab {{ text-decoration: none; color: #1e293b; padding: 4px 10px; border-radius: 6px; border: 1px solid #cbd5e1; background: #f8fafc; }}
+    a.task-tab-active {{ border-color: #0f172a; background: #e2e8f0; font-weight: 600; }}
   </style>
 </head>
 <body>
+  {switcher_html}
   <header id="task-header" data-task-id="{task_id}" data-task-status="{status}">
     <h1>Task {task_id}: {title}</h1>
     <div>Status: <span class="badge">{status}</span> | Profile: <code>{profile_id}@{profile_ver}</code></div>

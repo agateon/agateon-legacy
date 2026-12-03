@@ -3,7 +3,9 @@
 Zero-dependency stdlib (`http.server` + `urllib.parse`) JSON HTTP API sharing a single
 `RuntimeEngine` and `HumanAttentionQueue` instance:
   - `GET  /api/v1/health` -> health & schema version
+  - `GET  /api/v1/tasks` -> list Tasks (optional `status`, `limit`)
   - `POST /api/v1/tasks` -> create Task
+  - `POST /api/v1/tasks/<task_id>/schedule` -> run multi-WorkUnit dependency & scope-disjoint scheduler
   - `GET  /api/v1/tasks/<task_id>` -> full Task snapshot (WorkUnits, Dispatches, Assurances, Events)
   - `POST /api/v1/work-units` -> plan WorkUnit
   - `POST /api/v1/work-units/<wu_id>/dispatch` -> execute WorkUnit
@@ -18,6 +20,7 @@ from __future__ import annotations
 import json
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
@@ -34,6 +37,8 @@ from agate.interfaces.web_ui import render_task_dashboard_html
 from agate.profiles.composer import resolve_and_compose_profiles
 from agate.runtime.attention import HumanAttentionQueue
 from agate.runtime.engine import RuntimeEngine
+from agate.runtime.scheduler import WorkUnitScheduler
+from agate.runtime.tier_router import DispatchTierRouter, load_tier_routing_config
 
 
 class RuntimeHttpController:
@@ -92,17 +97,36 @@ class RuntimeHttpController:
                         "_html": "<!DOCTYPE html><html><body><h1>Agateon v0.9.0 Control Plane</h1><p>No active tasks.</p></body></html>",
                     }
                 snap = self.get_task_snapshot(tid)
+                all_tasks = [
+                    {"task_id": t.task_id, "title": t.title, "status": t.status}
+                    for t in self.store.list_tasks(limit=50)
+                ]
                 return 200, {
                     "ok": True,
                     "_content_type": "text/html; charset=utf-8",
-                    "_html": render_task_dashboard_html(snap),
+                    "_html": render_task_dashboard_html(snap, all_tasks=all_tasks),
                 }
+
+            if method == "GET" and parts == ["api", "v1", "tasks"]:
+                qs = parse_qs(parsed.query)
+                status_filter = qs.get("status", [""])[0].strip() or None
+                raw_limit = qs.get("limit", ["100"])[0]
+                limit = int(raw_limit) if raw_limit.isdigit() else 100
+                return 200, self._list_tasks(status=status_filter, limit=limit)
 
             if method == "POST" and parts == ["api", "v1", "tasks"]:
                 return 201, self._create_task(payload)
 
             if method == "GET" and len(parts) == 4 and parts[:3] == ["api", "v1", "tasks"]:
                 return 200, self.get_task_snapshot(parts[3])
+
+            if (
+                method == "POST"
+                and len(parts) == 5
+                and parts[:3] == ["api", "v1", "tasks"]
+                and parts[4] == "schedule"
+            ):
+                return 200, self._schedule_task(parts[3], payload)
 
             if (
                 method == "GET"
@@ -154,7 +178,7 @@ class RuntimeHttpController:
             raise ValueError("create_task 必须提供非空 task_id, title, intent")
 
         prof_ref = str(data.get("profile_id") or "software-task")
-        prof = resolve_and_compose_profiles([prof_ref])
+        prof = resolve_and_compose_profiles([p.strip() for p in prof_ref.split("+") if p.strip()] or ["software-task"])
         intent = IntentSpec(
             raw_input=raw_intent,
             constraints=[str(x) for x in data.get("constraints", [])],
@@ -292,7 +316,7 @@ class RuntimeHttpController:
         if task is None:
             raise KeyError(f"Task 不存在: {wu.task_id}")
         prof_ref = str(data.get("profile_id") or (wu.profile_bindings[0] if wu.profile_bindings else task.profile_id))
-        prof = resolve_and_compose_profiles([prof_ref])
+        prof = resolve_and_compose_profiles([p.strip() for p in prof_ref.split("+") if p.strip()] or ["software-task"])
         disp, rec = self.engine.execute_work_unit(
             wu_id,
             prof,
@@ -331,10 +355,61 @@ class RuntimeHttpController:
             "verdict": rec.verdict if rec else None,
         }
 
+    def _list_tasks(self, status: str | None = None, limit: int = 100) -> dict[str, Any]:
+        tasks = self.store.list_tasks(status=status, limit=limit)
+        return {
+            "ok": True,
+            "count": len(tasks),
+            "tasks": [
+                {
+                    "task_id": t.task_id,
+                    "title": t.title,
+                    "status": t.status,
+                    "profile_id": t.profile_id,
+                    "profile_version": t.profile_version,
+                    "created_at": t.created_at,
+                    "updated_at": t.updated_at,
+                }
+                for t in tasks
+            ],
+        }
+
+    def _schedule_task(self, task_id: str, data: dict[str, Any]) -> dict[str, Any]:
+        task = self.store.get_task(task_id)
+        if task is None:
+            raise KeyError(f"Task 不存在: {task_id}")
+        prof_ref = str(data.get("profile_id") or task.profile_id or "software-task")
+        prof = resolve_and_compose_profiles([p.strip() for p in prof_ref.split("+") if p.strip()] or ["software-task"])
+        tiers_file = Path(__file__).resolve().parents[1] / "rules" / "dispatch-tiers.yaml"
+        tier_cfg = load_tier_routing_config(rules_tiers_path=str(tiers_file)) if tiers_file.is_file() else None
+        scheduler = WorkUnitScheduler(self.engine, DispatchTierRouter(tier_cfg))
+        summaries = scheduler.run_task_until_settled(task_id, prof)
+        task_after = self.store.get_task(task_id)
+        waves = [
+            {
+                "batch_no": s.batch_no,
+                "scheduled_wu_ids": s.scheduled_wu_ids,
+                "results": {
+                    wid: {
+                        "dispatch_id": disp.dispatch_id,
+                        "dispatch_status": disp.status,
+                        "verdict": rec.verdict if rec else None,
+                    }
+                    for wid, (disp, rec) in s.results.items()
+                },
+            }
+            for s in summaries
+        ]
+        return {
+            "ok": True,
+            "task_id": task_id,
+            "task_status": task_after.status if task_after else task.status,
+            "waves": waves,
+        }
+
     def _first_task_id(self) -> str:
-        cur = self.store._conn.execute("SELECT task_id FROM tasks ORDER BY created_at DESC LIMIT 1")
-        row = cur.fetchone()
-        return str(row["task_id"]) if row is not None else ""
+        tasks = self.store.list_tasks(limit=1)
+        return tasks[0].task_id if tasks else ""
 
     def _resolve_attention(self, wu_id: str, data: dict[str, Any]) -> dict[str, Any]:
         decision = str(data.get("decision") or "").strip().upper()
@@ -353,9 +428,7 @@ class LocalRuntimeHttpServer:
         port: int = 0,
     ) -> None:
         self.controller = controller
-        self._lock = threading.Lock()
         ctrl = controller
-        lock = self._lock
 
         class _Handler(BaseHTTPRequestHandler):
             def log_message(self, format: str, *args: Any) -> None:
@@ -372,8 +445,7 @@ class LocalRuntimeHttpServer:
                             body = parsed_body
                     except Exception:
                         pass
-                with lock:
-                    status, resp = ctrl.handle_request(method, self.path, body)
+                status, resp = ctrl.handle_request(method, self.path, body)
                 if isinstance(resp, dict) and "_html" in resp:
                     ctype = str(resp.get("_content_type") or "text/html; charset=utf-8")
                     body_bytes = str(resp["_html"]).encode("utf-8")

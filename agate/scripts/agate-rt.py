@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""agate-rt.py — Agateon v0.9.0 Thin Control-Plane CLI Shell (BDD-1, BDD-6).
+"""agate-rt.py — Agateon v0.9.0 Thin Control-Plane CLI Shell (M1–M4 Unified Entrypoint).
 
-All domain mutations and state transitions delegate to `agate.runtime.engine.RuntimeEngine`.
+All domain mutations and state transitions delegate to `RuntimeEngine`, `WorkUnitScheduler`,
+`HumanAttentionQueue`, `export_task_ledger`, and `LegacyWorkspaceImporter`.
 """
 
 from __future__ import annotations
@@ -25,7 +26,9 @@ from agate.adapters.cli_harnesses import (  # noqa: E402
 from agate.adapters.dsh import DshAdapter  # noqa: E402
 from agate.adapters.mock import MockBehavior, MockHarnessAdapter  # noqa: E402
 from agate.adapters.subprocess_cli import SubprocessCliAdapter  # noqa: E402
+from agate.assurance.semantic_reviewer import IndependentSemanticReviewer  # noqa: E402
 from agate.assurance.verifier import _split_command_argv  # noqa: E402
+from agate.core.claims import Claim  # noqa: E402
 from agate.core.models import (  # noqa: E402
     CandidateSpec,
     IntentSpec,
@@ -38,19 +41,18 @@ from agate.core.models import (  # noqa: E402
 )
 from agate.interfaces.http_api import LocalRuntimeHttpServer, RuntimeHttpController  # noqa: E402
 from agate.interfaces.mcp_server import AgateMcpServer  # noqa: E402
-from agate.profiles.loader import load_builtin_profile, load_profile_from_file  # noqa: E402
+from agate.profiles.composer import resolve_and_compose_profiles  # noqa: E402
+from agate.runtime.attention import HumanAttentionQueue  # noqa: E402
 from agate.runtime.engine import RuntimeEngine  # noqa: E402
 from agate.runtime.exporter import export_task_ledger  # noqa: E402
 from agate.runtime.importer import LegacyWorkspaceImporter  # noqa: E402
+from agate.runtime.scheduler import WorkUnitScheduler  # noqa: E402
 from agate.runtime.store import RuntimeStore  # noqa: E402
+from agate.runtime.tier_router import DispatchTierRouter, load_tier_routing_config  # noqa: E402
 
 
 def _resolve_profile(profile_arg: str, override_cmd: str | None = None) -> ProfileSpec:
-    prof = (
-        load_profile_from_file(profile_arg)
-        if os.path.isfile(profile_arg)
-        else load_builtin_profile(profile_arg)
-    )
+    prof = resolve_and_compose_profiles([profile_arg])
 
     if override_cmd is not None:
         new_candidates = [
@@ -81,6 +83,8 @@ def _build_engine(
     runtime_dir: str,
     repo_dir: str | None,
     cli_command: str | None = None,
+    enable_semantic_review: bool = False,
+    reviewer_candidate_id: str = "independent-deep-reviewer",
 ) -> RuntimeEngine:
     cmd_builder = (
         (lambda _contract, _view, _wd: _split_command_argv(cli_command))
@@ -89,6 +93,11 @@ def _build_engine(
     )
     subproc = SubprocessCliAdapter(command_builder=cmd_builder)
     mock = MockHarnessAdapter(default_behavior=MockBehavior())
+    sem_rev = (
+        IndependentSemanticReviewer(reviewer_candidate_id=reviewer_candidate_id)
+        if enable_semantic_review
+        else None
+    )
     return RuntimeEngine(
         store=store,
         runtime_dir=runtime_dir,
@@ -101,6 +110,7 @@ def _build_engine(
             "opencode": OpenCodeAdapter(),
         },
         repo_dir=repo_dir,
+        semantic_reviewer=sem_rev,
     )
 
 
@@ -118,7 +128,15 @@ def _cmd_create(args: argparse.Namespace, store: RuntimeStore, engine: RuntimeEn
         )
         for idx, desc in enumerate(args.criterion or ["default_outcome_criterion"])
     ]
-    outcome = OutcomeSpec(criteria=criteria, non_goals=list(args.non_goal or []))
+    claims = [
+        Claim(claim_id=f"CL-{idx + 1}", statement=stmt)
+        for idx, stmt in enumerate(args.claim or [])
+    ]
+    outcome = OutcomeSpec(
+        criteria=criteria,
+        non_goals=list(args.non_goal or []),
+        claims=claims,
+    )
     task = engine.create_task(
         task_id=args.task_id,
         title=args.title,
@@ -133,6 +151,7 @@ def _cmd_create(args: argparse.Namespace, store: RuntimeStore, engine: RuntimeEn
         "status": task.status,
         "profile_id": task.profile_id,
         "profile_sha256": task.profile_sha256,
+        "claims_count": len(claims),
     }
 
 
@@ -155,7 +174,10 @@ def _cmd_plan(args: argparse.Namespace, store: RuntimeStore, engine: RuntimeEngi
         scope=scope,
         expected_outputs=list(args.expected_output or []),
         verify_spec=verify_spec,
-        profile_id=task.profile_id,
+        profile_id=args.profile or task.profile_id,
+        depends_on=list(args.depends_on or []) or None,
+        tier=args.tier,
+        role=args.role,
     )
     return {
         "ok": True,
@@ -163,6 +185,8 @@ def _cmd_plan(args: argparse.Namespace, store: RuntimeStore, engine: RuntimeEngi
         "wu_id": wu.wu_id,
         "task_id": wu.task_id,
         "status": wu.status,
+        "depends_on": wu.recovery_policy.get("depends_on", []),
+        "tier": wu.recovery_policy.get("tier"),
     }
 
 
@@ -173,7 +197,7 @@ def _cmd_dispatch(args: argparse.Namespace, store: RuntimeStore, engine: Runtime
     task = store.get_task(wu.task_id)
     if task is None:
         raise KeyError(f"Task 不存在: {wu.task_id}")
-    prof_arg = args.profile or task.profile_id
+    prof_arg = args.profile or (wu.profile_bindings[0] if wu.profile_bindings else task.profile_id)
     prof = _resolve_profile(prof_arg, override_cmd=args.cli_cmd)
     disp, assurance = engine.execute_work_unit(
         wu_id=args.wu_id,
@@ -252,6 +276,92 @@ def _cmd_run(args: argparse.Namespace, store: RuntimeStore, engine: RuntimeEngin
     }
 
 
+def _cmd_schedule(args: argparse.Namespace, store: RuntimeStore, engine: RuntimeEngine) -> dict[str, Any]:
+    task = store.get_task(args.task_id)
+    if task is None:
+        raise KeyError(f"Task 不存在: {args.task_id}")
+    prof_arg = args.profile or task.profile_id
+    prof = _resolve_profile(prof_arg, override_cmd=args.cli_cmd)
+    rules_tiers = os.path.join(_REPO_ROOT, "agate", "rules", "dispatch-tiers.yaml")
+    tier_cfg = load_tier_routing_config(
+        rules_tiers_path=rules_tiers if os.path.isfile(rules_tiers) else None,
+        workspace_routing_path=args.routing_file,
+    )
+    scheduler = WorkUnitScheduler(
+        engine=engine,
+        tier_router=DispatchTierRouter(tier_cfg),
+        profile_registry={prof.profile_id: prof},
+    )
+    waves = scheduler.run_task_until_settled(args.task_id, prof)
+    task_after = store.get_task(args.task_id)
+    return {
+        "ok": task_after is not None and task_after.status == "COMPLETED",
+        "command": "schedule",
+        "task_id": args.task_id,
+        "task_status": task_after.status if task_after else None,
+        "waves": [
+            {
+                "batch_no": w.batch_no,
+                "scheduled_wu_ids": w.scheduled_wu_ids,
+                "verdicts": {
+                    wid: (res[1].verdict if res[1] is not None else None)
+                    for wid, res in w.results.items()
+                },
+            }
+            for w in waves
+        ],
+    }
+
+
+def _cmd_attention(args: argparse.Namespace, store: RuntimeStore, engine: RuntimeEngine) -> dict[str, Any]:
+    queue = HumanAttentionQueue(engine)
+    if args.resolve_wu:
+        if not args.decision:
+            raise ValueError("使用 --resolve-wu 时必须同时提供 --decision (APPROVE|REJECT|RETRY)")
+        new_status = queue.resolve_item(
+            args.resolve_wu,
+            args.decision.upper(),
+            operator_note=args.note or "",
+        )
+        return {
+            "ok": True,
+            "command": "attention",
+            "action": "resolve",
+            "wu_id": args.resolve_wu,
+            "decision": args.decision.upper(),
+            "new_status": new_status,
+        }
+    if not args.task_id:
+        raise ValueError("attention 子命令需提供 --task-id 或 --resolve-wu")
+    items = [it.to_dict() for it in queue.list_pending_items(args.task_id)]
+    return {
+        "ok": True,
+        "command": "attention",
+        "action": "list",
+        "task_id": args.task_id,
+        "items": items,
+    }
+
+
+def _cmd_list_tasks(args: argparse.Namespace, store: RuntimeStore) -> dict[str, Any]:
+    tasks = store.list_tasks(status=args.status, limit=int(args.limit))
+    return {
+        "ok": True,
+        "command": "list-tasks",
+        "count": len(tasks),
+        "tasks": [
+            {
+                "task_id": t.task_id,
+                "title": t.title,
+                "status": t.status,
+                "profile_id": t.profile_id,
+                "created_at": t.created_at,
+            }
+            for t in tasks
+        ],
+    }
+
+
 def _cmd_verify(args: argparse.Namespace, store: RuntimeStore, engine: RuntimeEngine) -> dict[str, Any]:
     rec = engine.verify_work_unit(args.wu_id)
     wu_after = store.get_work_unit(args.wu_id)
@@ -313,6 +423,7 @@ def _cmd_status(args: argparse.Namespace, store: RuntimeStore) -> dict[str, Any]
         "status": task.status,
         "profile_id": task.profile_id,
         "profile_version": task.profile_version,
+        "claims_count": len(task.outcome.claims),
         "work_units": [
             {
                 "wu_id": w.wu_id,
@@ -343,14 +454,26 @@ def build_parser() -> argparse.ArgumentParser:
         default=None,
         help="Optional Git repository directory for isolated Git Worktree execution",
     )
+    p.add_argument(
+        "--semantic-review",
+        action="store_true",
+        default=False,
+        help="Enable IndependentSemanticReviewer after deterministic verification",
+    )
+    p.add_argument(
+        "--reviewer-candidate",
+        default="independent-deep-reviewer",
+        help="Reviewer candidate_id for IndependentSemanticReviewer (must differ from Worker)",
+    )
 
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    c_create = sub.add_parser("create", help="Create a Task with structured Intent & Outcome")
+    c_create = sub.add_parser("create", help="Create a Task with structured Intent, Outcome & Claims")
     c_create.add_argument("--task-id", required=True)
     c_create.add_argument("--title", required=True)
     c_create.add_argument("--intent", required=True)
     c_create.add_argument("--criterion", action="append", default=[])
+    c_create.add_argument("--claim", action="append", default=[])
     c_create.add_argument("--constraint", action="append", default=[])
     c_create.add_argument("--non-goal", action="append", default=[])
     c_create.add_argument("--profile", default="software-task")
@@ -359,10 +482,14 @@ def build_parser() -> argparse.ArgumentParser:
     c_plan.add_argument("--task-id", required=True)
     c_plan.add_argument("--wu-id", required=True)
     c_plan.add_argument("--objective", required=True)
+    c_plan.add_argument("--profile", default=None)
     c_plan.add_argument("--include", action="append", default=[])
     c_plan.add_argument("--exclude", action="append", default=[])
     c_plan.add_argument("--expected-output", action="append", default=[])
     c_plan.add_argument("--verify-cmd", action="append", default=[])
+    c_plan.add_argument("--depends-on", action="append", default=[])
+    c_plan.add_argument("--tier", default=None)
+    c_plan.add_argument("--role", default=None)
     c_plan.add_argument("--timeout", type=int, default=120)
 
     c_disp = sub.add_parser("dispatch", help="Dispatch and verify a planned WorkUnit")
@@ -386,7 +513,23 @@ def build_parser() -> argparse.ArgumentParser:
     c_run.add_argument("--cli-cmd", default=None)
     c_run.add_argument("--idempotency-key", default=None)
 
-    c_ver = sub.add_parser("verify", help="Re-run independent deterministic verification")
+    c_sched = sub.add_parser("schedule", help="Run multi-WorkUnit dependency & scope-disjoint wave scheduler")
+    c_sched.add_argument("--task-id", required=True)
+    c_sched.add_argument("--profile", default=None)
+    c_sched.add_argument("--routing-file", default=None)
+    c_sched.add_argument("--cli-cmd", default=None)
+
+    c_attn = sub.add_parser("attention", help="List or resolve Human Attention Queue items")
+    c_attn.add_argument("--task-id", default=None)
+    c_attn.add_argument("--resolve-wu", default=None)
+    c_attn.add_argument("--decision", default=None)
+    c_attn.add_argument("--note", default="")
+
+    c_lt = sub.add_parser("list-tasks", help="List Tasks stored in the runtime SQLite database")
+    c_lt.add_argument("--status", default=None)
+    c_lt.add_argument("--limit", type=int, default=50)
+
+    c_ver = sub.add_parser("verify", help="Re-run independent deterministic/semantic verification")
     c_ver.add_argument("--wu-id", required=True)
 
     c_res = sub.add_parser("resume", help="Reconcile and resume an interrupted or UNKNOWN WorkUnit")
@@ -423,7 +566,14 @@ def main(argv: list[str] | None = None) -> int:
     store = RuntimeStore(db_path)
     try:
         cli_cmd = getattr(args, "cli_cmd", None)
-        engine = _build_engine(store, runtime_dir, args.repo, cli_command=cli_cmd)
+        engine = _build_engine(
+            store,
+            runtime_dir,
+            args.repo,
+            cli_command=cli_cmd,
+            enable_semantic_review=bool(args.semantic_review),
+            reviewer_candidate_id=str(args.reviewer_candidate),
+        )
         if args.cmd == "create":
             out = _cmd_create(args, store, engine)
         elif args.cmd == "plan":
@@ -432,6 +582,12 @@ def main(argv: list[str] | None = None) -> int:
             out = _cmd_dispatch(args, store, engine)
         elif args.cmd == "run":
             out = _cmd_run(args, store, engine)
+        elif args.cmd == "schedule":
+            out = _cmd_schedule(args, store, engine)
+        elif args.cmd == "attention":
+            out = _cmd_attention(args, store, engine)
+        elif args.cmd == "list-tasks":
+            out = _cmd_list_tasks(args, store)
         elif args.cmd == "verify":
             out = _cmd_verify(args, store, engine)
         elif args.cmd == "resume":

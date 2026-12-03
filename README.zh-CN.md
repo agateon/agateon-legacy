@@ -44,6 +44,15 @@ LLM Agent 在长任务上强大但不可靠：上下文被污染、subagent 漂�
    ```
 2. **注册编排 Agent。** 一条命令完成：`python3 ~/.agate/scripts/agate-setup.py`——自动探测已装平台、注册 orchestrator 身份（默认全局）、安装 git hooks。平台差异与手工兜底（OpenCode、Claude Code、DSH、Codex、Windows 复制模式）见 [`agate/SETUP.md`](agate/SETUP.md)。
 3. **运行你的第一个任务。** 用编排 Agent 开启一个会话。工作区（`agate-workspace/`）在编排 Agent 首次运行时自动初始化；一次性接入步骤见 [`agate/SETUP.md`](agate/SETUP.md)。
+4. **或者直接使用 v0.9.0 有状态控制面运行时（CLI / HTTP / MCP / Web UI）：**
+   ```bash
+   python3 agate/scripts/agate-rt.py create --task-id T1 --title "Demo" --intent "交付特性 X" --profile software-task
+   python3 agate/scripts/agate-rt.py plan --task-id T1 --wu-id wu1 --objective "更新 src/app.py" --include "src/" --verify-cmd "python3 -m pytest -q"
+   python3 agate/scripts/agate-rt.py schedule --task-id T1
+   python3 agate/scripts/agate-rt.py serve-http --port 8765   # JSON API + Web UI（http://127.0.0.1:8765/ui）
+   python3 agate/scripts/agate-rt.py serve-mcp                # stdio JSON-RPC 2.0 MCP Server
+   ```
+   完整 CLI、多 Harness 适配器与迁移回滚手册见 [`docs/guides/v0.9.0-runtime-guide.md`](docs/guides/v0.9.0-runtime-guide.md)。
 
 ## 工作原理
 
@@ -114,6 +123,7 @@ python3 ~/.agate/scripts/agate-setup.py --uninstall --purge         # 再删本�
 
 | 如果你要…… | 请读 |
 |-----------------|------|
+| 使用 v0.9.0 控制面运行时（CLI / HTTP API / MCP / Web UI / 迁移回滚） | [`docs/guides/v0.9.0-runtime-guide.md`](docs/guides/v0.9.0-runtime-guide.md) |
 | 首次把 Agateon 集成进项目 | [`agate/SETUP.md`](agate/SETUP.md) |
 | 理解 P0-P8 阶段工作流与裁剪规则 | [`agate/WORKFLOW.md`](agate/WORKFLOW.md) |
 | 查跨阶段规则（retry 上限 / 状态转移 / C8 评审映射） | [`agate/rules/`](agate/rules/)——`phases.yaml` / `dispatch.yaml` / `roles.yaml` / `dispatch-tiers.yaml` + `schema/`，与 `state-transitions.md` / `review-mapping.md` 并列 |
@@ -127,7 +137,7 @@ python3 ~/.agate/scripts/agate-setup.py --uninstall --purge         # 再删本�
 
 ## 设计原则
 
-- **协议文档，而非代码框架。** 任何能读文件的 Agent 都能使用 Agateon（「零基础设施」是**文档**的属性，不是对安装器/CI 的承诺——见上条）。
+- **双模演进：文档协议 + 轻量本地控制面运行时。** 任何能读文件的 Agent 仍可只靠 Markdown 文档使用 Agateon（「零基础设施」是**文档**的属性，不是对安装器/CI 的承诺——见上条）；需要有状态 SQLite WAL 持久化、独立 Git Worktree 隔离、多 WorkUnit 波次调度或 HTTP/MCP/Web UI 产品面时，可直接本地运行 `agate-rt.py`（仅需 Python 标准库与 PyYAML）。
 - **Gate 是硬边界。** 阶段是否通过由客观、外部产出的结果决定，而非主观的"看起来没问题"。
 - **状态落盘。** 任何中断都从最后一个已完成阶段恢复。
 - **角色隔离。** 每个阶段由专职 subagent 执行；编排 Agent 从不用实现工作污染自己的上下文。

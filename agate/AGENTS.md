@@ -19,6 +19,7 @@
 | 你要做什么 | 看这里 |
 |------|------|
 | 第一次接入 Agateon 到我的项目（把 orchestrator 注册成可调用的 agent）| 一条命令：`python3 ~/.agate/scripts/agate-setup.py`；平台差异见 `SETUP.md` 步骤 2 |
+| 使用 v0.9.0 有状态控制面运行时（CLI / HTTP API / MCP / Web UI） | `scripts/agate-rt.py`（见下方「v0.9.0 控制面运行时」节；完整指南见仓库 `docs/guides/v0.9.0-runtime-guide.md`）|
 | 理解 P0-P8 阶段流程与裁剪规则 | `WORKFLOW.md`（主流程，主入口） |
 | 查跨阶段规则（retry 上限 / 状态转移 / C8 评审映射）| `rules/`（phases.yaml / dispatch.yaml / roles.yaml 权威源 + schema/ + 既有 review-mapping.md / state-transitions.md md）|
 | 理解 orchestrator-template.md 本身该怎么用 | `orchestrator-template.md`（对所有项目内容完全一致，符号链接，不拷贝——项目特定信息写 `assets/templates/project.md`）|
@@ -33,6 +34,23 @@
 | 架构决策记录 | `adr.md`（A7 审查锚点） |
 | 存量项目升级（破坏性变更）| `UPGRADING.md` |
 | 改 Agateon 协议本体并跑测试（maintainer；**仅仓库开发者可用**，安装包不含 `tests/`）| `tests/README.md` |
+
+## v0.9.0 控制面运行时（Control-Plane Runtime）
+
+v0.9.0 在完整兼容既有 `P0–P8` + `P6.5` Markdown 协议的前提下，于 `agate/` 内新增了轻量 Python + SQLite WAL 控制面运行时（仅依赖 Python 3.8+ 标准库与 `pyyaml`，运行时状态保存在项目根 `.agate-runtime/` 下）：
+
+- **统一薄 CLI 入口**：`scripts/agate-rt.py`
+  - 任务与计划：`create`（支持 `--profile a+b` 组合 Profile 与 `--claim` 声称声明）、`plan`（支持 `--depends-on` / `--tier` / `--role`）、`list-tasks`、`status`
+  - 调度与履约：`dispatch`、`run`、`schedule`（多 WorkUnit 依赖与无冲突并发波次调度 + `dispatch-tiers` 动态路由）、`verify`、`resume`（崩溃 5 路收敛恢复）
+  - 人工介入与审计：`attention`（查看与裁决 Human Attention Queue：`APPROVE` / `REJECT` / `RETRY`）、`export-ledger`（只读导出通过 `check-events.py` 校验的 `gate-events.jsonl`）、`import-legacy`（只读导入历史 `agate-workspace/tasks/`）
+  - 产品面服务：`serve-http`（本地 JSON HTTP API + 独立 Web UI `/ui` 与多任务切换栏）、`serve-mcp`（JSON-RPC 2.0 stdio MCP Server）
+- **核心子包布局**：
+  - `core/`：5 个核心持久化实体（`Task` / `WorkUnit` / `Dispatch` / `AssuranceRecord` / `Event`）、4 态裁决状态机与 `Claim`/范围变更分类器
+  - `profiles/`：内置 Profile（`general-task` / `research-evidence` / `software-task`）与确定性多 Profile 组合器
+  - `runtime/`：`RuntimeStore`（SQLite WAL）、`RuntimeEngine`、`WorktreeManager`、`WorkUnitScheduler`、`DispatchTierRouter`、`HumanAttentionQueue`、`CooldownManager`、`exporter` / `importer`
+  - `assurance/`：`DeterministicVerifier`（独立确定性校验）与 `IndependentSemanticReviewer`（独立语义复核）
+  - `adapters/`：DSH / Claude Code / Codex / OpenCode / Subprocess CLI / Mock 适配器与命令流观测器
+  - `interfaces/`：本地 HTTP API、MCP Server 与独立 Web UI
 
 ## 给 Agent 的快速指令
 

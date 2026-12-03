@@ -323,6 +323,25 @@ class RuntimeStore:
             updated_at=str(row["updated_at"]),
         )
 
+    def list_tasks(self, status: str | None = None, limit: int = 100) -> list[Task]:
+        """List Tasks ordered by created_at DESC (optionally filtered by status)."""
+        if status is not None:
+            cur = self._conn.execute(
+                "SELECT task_id FROM tasks WHERE status = ? ORDER BY created_at DESC LIMIT ?",
+                (status, int(limit)),
+            )
+        else:
+            cur = self._conn.execute(
+                "SELECT task_id FROM tasks ORDER BY created_at DESC LIMIT ?",
+                (int(limit),),
+            )
+        out: list[Task] = []
+        for r in cur.fetchall():
+            t = self.get_task(str(r["task_id"]))
+            if t is not None:
+                out.append(t)
+        return out
+
     # ---- WorkUnit operations ----
 
     def create_work_unit(self, wu: WorkUnit) -> WorkUnit:

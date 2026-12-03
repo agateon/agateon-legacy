@@ -44,6 +44,15 @@ LLM agents are powerful but unreliable on long tasks: context gets polluted, sub
    ```
 2. **Register the orchestrator.** One command does it: `python3 ~/.agate/scripts/agate-setup.py` — it detects the platforms you have, registers the orchestrator identity (global by default), and installs the git hooks. Platform specifics and manual fallbacks (OpenCode, Claude Code, DSH, Codex, Windows copy mode) are in [`agate/SETUP.md`](agate/SETUP.md).
 3. **Run your first task.** Start a session with the orchestrator agent. The workspace (`agate-workspace/`) is initialized automatically on the orchestrator's first run; see [`agate/SETUP.md`](agate/SETUP.md) for the one-time setup.
+4. **Or use the v0.9.0 Control-Plane Runtime directly (CLI / HTTP / MCP / Web UI):**
+   ```bash
+   python3 agate/scripts/agate-rt.py create --task-id T1 --title "Demo" --intent "Ship feature X" --profile software-task
+   python3 agate/scripts/agate-rt.py plan --task-id T1 --wu-id wu1 --objective "Edit src/app.py" --include "src/" --verify-cmd "python3 -m pytest -q"
+   python3 agate/scripts/agate-rt.py schedule --task-id T1
+   python3 agate/scripts/agate-rt.py serve-http --port 8765   # JSON API + Web UI at http://127.0.0.1:8765/ui
+   python3 agate/scripts/agate-rt.py serve-mcp                # JSON-RPC 2.0 MCP Server over stdio
+   ```
+   Full CLI, multi-harness adapter, and migration playbook: [`docs/guides/v0.9.0-runtime-guide.md`](docs/guides/v0.9.0-runtime-guide.md).
 
 ## How it works
 
@@ -114,6 +123,7 @@ If the install root is not the default (i.e. `AGATE_HOME` was set), substitute t
 
 | If you want to… | Read |
 |-----------------|------|
+| Use the v0.9.0 Control-Plane Runtime (CLI, HTTP API, MCP, Web UI, migration) | [`docs/guides/v0.9.0-runtime-guide.md`](docs/guides/v0.9.0-runtime-guide.md) |
 | Integrate Agateon into a project for the first time | [`agate/SETUP.md`](agate/SETUP.md) |
 | Understand the P0-P8 phase workflow and pruning rules | [`agate/WORKFLOW.md`](agate/WORKFLOW.md) |
 | Look up cross-phase rules (retry caps / state transitions / C8 review mapping) | [`agate/rules/`](agate/rules/) — `phases.yaml` / `dispatch.yaml` / `roles.yaml` / `dispatch-tiers.yaml` + `schema/`, alongside `state-transitions.md` / `review-mapping.md` |
@@ -127,7 +137,7 @@ If the install root is not the default (i.e. `AGATE_HOME` was set), substitute t
 
 ## Design principles
 
-- **Document protocol, not a code framework.** Any agent that can read files can use Agateon (see the "zero infrastructure (user side)" note above — it is a property of the docs, not a claim about the installer/CI).
+- **Dual-mode: Markdown protocol + lightweight local control-plane runtime.** Any agent that can read files can use the Markdown protocol without running a service (see the "zero infrastructure (user side)" note above — it is a property of the docs, not a claim about the installer/CI); when you want stateful SQLite WAL persistence, isolated Git Worktrees, wave scheduling, or HTTP/MCP/Web UI surfaces, `agate-rt.py` runs locally with only Python stdlib + PyYAML.
 - **Gates are hard boundaries.** An objective, externally produced result decides whether a phase passes, not a subjective "looks right."
 - **State is persisted.** Any interruption resumes from the last completed phase.
 - **Roles are isolated.** Dedicated subagents execute each phase; the orchestrator never pollutes its own context with implementation work.

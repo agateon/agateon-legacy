@@ -114,6 +114,10 @@ python3 -m pytest agate/tests/unit/test_check_gate.py --collect-only -q   # 单�
 | self-gate 留痕完整性（虚假留痕防线） | unit/test_selfgate_trailer_integrity.py |
 | 声称-命令绑定 A8（RM-AG0094） | integration/test_protocol_alignment_review.py **SG.2 扩为 A1..A8 + SG.2b** |
 | trailer 盲窗关闭（清单式 + commit-msg 时机） | unit/test_commit_msg_self_gate.py（bw_1..bw_4） |
+| v0.9.0 控制面内核与存储（`agate/core` / `agate/runtime` / `agate/assurance`） | unit/test_runtime_core_store.py + unit/test_runtime_engine.py + unit/test_runtime_lease_lock.py + integration/test_runtime_e2e.py + integration/test_runtime_adapters.py + integration/test_runtime_worktree_verifier.py |
+| v0.9.0 自主履约闭环（Claims / Profile 组合 / 多 WorkUnit 调度 / Tier 路由 / 语义复核 / Attention Queue） | unit/test_m2_claims_and_profiles.py + unit/test_m2_scheduler_and_tiers.py + integration/test_m2_semantic_attention.py |
+| v0.9.0 多 Harness 适配与产品面（DSH / Claude / Codex / OpenCode / HTTP API / MCP / Web UI） | unit/test_m3_harness_adapters.py + integration/test_m3_http_and_mcp.py + integration/test_m3_web_ui.py |
+| v0.9.0 历史只读导入、反向回归与端到端用户工作流（`agate-rt.py` / HTTP / MCP / Web UI） | integration/test_m4_legacy_import_and_regression.py + integration/test_v090_user_workflows.py |
 | 框架自检 | test_sanity.py |
 
 > 注：TAG0011 的 **749** 是**下界判据**（BDD-1，`--collect-only` 口径，`count-tests.sh` 据此报「≥ 749」），不是现状快照——它作为阈值长期有效，不随用例增长而变。

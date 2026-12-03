@@ -8,6 +8,8 @@ Exposes the v0.9.0 Control-Plane (`RuntimeEngine` + `HumanAttentionQueue` via
   - `agate_dispatch_work_unit`
   - `agate_verify_work_unit`
   - `agate_resume_work_unit`
+  - `agate_list_tasks`
+  - `agate_schedule_task`
   - `agate_get_task_snapshot`
   - `agate_list_attention_items`
   - `agate_resolve_attention_item`
@@ -35,6 +37,9 @@ MCP_TOOLS_CATALOG: list[dict[str, Any]] = [
                 "intent": {"type": "string"},
                 "profile_id": {"type": "string"},
                 "criteria": {"type": "array", "items": {"type": "string"}},
+                "claims": {"type": "array", "items": {"type": "string"}},
+                "constraints": {"type": "array", "items": {"type": "string"}},
+                "non_goals": {"type": "array", "items": {"type": "string"}},
             },
             "required": ["task_id", "title", "intent"],
         },
@@ -54,6 +59,7 @@ MCP_TOOLS_CATALOG: list[dict[str, Any]] = [
                 "verify_commands": {"type": "array", "items": {"type": "string"}},
                 "depends_on": {"type": "array", "items": {"type": "string"}},
                 "tier": {"type": "string"},
+                "role": {"type": "string"},
             },
             "required": ["wu_id", "task_id", "objective"],
         },
@@ -104,6 +110,29 @@ MCP_TOOLS_CATALOG: list[dict[str, Any]] = [
         "inputSchema": {
             "type": "object",
             "properties": {"task_id": {"type": "string"}},
+            "required": ["task_id"],
+        },
+    },
+    {
+        "name": "agate_list_tasks",
+        "description": "List Tasks in the local SQLite runtime store (optionally filtered by status).",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "status": {"type": "string"},
+                "limit": {"type": "integer"},
+            },
+        },
+    },
+    {
+        "name": "agate_schedule_task",
+        "description": "Run multi-WorkUnit dependency-gated & scope-disjoint wave scheduling until settled.",
+        "inputSchema": {
+            "type": "object",
+            "properties": {
+                "task_id": {"type": "string"},
+                "profile_id": {"type": "string"},
+            },
             "required": ["task_id"],
         },
     },
@@ -197,6 +226,20 @@ class AgateMcpServer:
         if tool_name == "agate_list_attention_items":
             task_id = str(args.get("task_id") or "")
             return self.controller.handle_request("GET", f"/api/v1/tasks/{quote(task_id, safe='')}/attention")
+        if tool_name == "agate_list_tasks":
+            qs_parts: list[str] = []
+            if args.get("status"):
+                qs_parts.append(f"status={quote(str(args['status']), safe='')}")
+            if args.get("limit") is not None:
+                try:
+                    qs_parts.append(f"limit={int(args['limit'])}")
+                except (TypeError, ValueError):
+                    return 400, {"ok": False, "error": f"无效的 limit 参数: {args['limit']!r}"}
+            suffix = ("?" + "&".join(qs_parts)) if qs_parts else ""
+            return self.controller.handle_request("GET", f"/api/v1/tasks{suffix}")
+        if tool_name == "agate_schedule_task":
+            task_id = str(args.get("task_id") or "")
+            return self.controller.handle_request("POST", f"/api/v1/tasks/{quote(task_id, safe='')}/schedule", args)
         if tool_name == "agate_resolve_attention_item":
             wu_id = str(args.get("wu_id") or "")
             return self.controller.handle_request("POST", f"/api/v1/attention/{quote(wu_id, safe='')}/resolve", args)
