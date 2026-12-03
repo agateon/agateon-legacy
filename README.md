@@ -150,14 +150,14 @@ If the install root is not the default (i.e. `AGATE_HOME` was set), substitute t
 | Understand the legacy P0–P8 Markdown workflow and pruning rules | [`agate/WORKFLOW.md`](agate/WORKFLOW.md) |
 | Look up rules & schemas (`phases.yaml` / `dispatch.yaml` / `roles.yaml` / `dispatch-tiers.yaml`) | [`agate/rules/`](agate/rules/) |
 | Adapt Agateon to your platform (DSH / Claude Code / Codex / OpenCode / Windows) | [`agate/platform-notes.md`](agate/platform-notes.md) |
-| Understand known structural limitations | [`agate/LIMITATIONS.md`](agate/LIMITATIONS.md) |
+| Review design boundaries & trust model | [`agate/LIMITATIONS.md`](agate/LIMITATIONS.md) |
 | Check breaking changes before upgrading | [`agate/UPGRADING.md`](agate/UPGRADING.md) |
 | Look up the glossary / architecture decision records | [`agate/CONTEXT.md`](agate/CONTEXT.md) · [`agate/adr.md`](agate/adr.md) |
 | Run the test suite (maintainers) | [`agate/tests/README.md`](agate/tests/README.md) |
 
-## Known limitations
+## Design boundaries
 
-While the v0.9.0 control-plane runtime mechanically enforces transactional state, Git Worktree scope boundaries, deterministic command verification, and independent reviewer separation, LLM-generated plans and semantic reviews remain bounded by model capability and the quality of declared `OutcomeSpec` / `VerifySpec` contracts. In legacy Markdown-only mode, self-authored phase gates carry additional structural limits — read [`agate/LIMITATIONS.md`](agate/LIMITATIONS.md) before adopting.
+Agateon is a **local-first** control plane (SQLite WAL + Git Worktree / workspace isolation), not an OS-level security sandbox or distributed multi-tenant scheduler. It mechanically enforces state transactions, scope boundaries, deterministic command verification, and Worker/Reviewer candidate separation — while verification depth still depends on the `VerifySpec` / tests you declare and the model diversity of your configured candidates. See [`agate/LIMITATIONS.md`](agate/LIMITATIONS.md) for the full trust model and runtime requirements.
 
 ## Contributing
 

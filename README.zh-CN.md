@@ -150,14 +150,14 @@ python3 ~/.agate/scripts/agate-setup.py --uninstall --purge         # 再删本�
 | 理解经典 P0–P8 Markdown 工作流与裁剪规则 | [`agate/WORKFLOW.md`](agate/WORKFLOW.md) |
 | 查阅规则与 Schema（`phases.yaml` / `dispatch.yaml` / `roles.yaml` / `dispatch-tiers.yaml`） | [`agate/rules/`](agate/rules/) |
 | 适配到你的平台（DSH / Claude Code / Codex / OpenCode / Windows） | [`agate/platform-notes.md`](agate/platform-notes.md) |
-| 了解已知结构性局限 | [`agate/LIMITATIONS.md`](agate/LIMITATIONS.md) |
+| 查阅设计边界与信任模型 | [`agate/LIMITATIONS.md`](agate/LIMITATIONS.md) |
 | 升级前检查破坏性变更 | [`agate/UPGRADING.md`](agate/UPGRADING.md) |
 | 查阅术语表与架构决策记录 | [`agate/CONTEXT.md`](agate/CONTEXT.md) · [`agate/adr.md`](agate/adr.md) |
 | 运行测试套件（维护者） | [`agate/tests/README.md`](agate/tests/README.md) |
 
-## 已知局限
+## 设计边界
 
-尽管 v0.9.0 控制面运行时已通过 SQLite WAL 事务、Git Worktree 范围隔离、确定性命令校验与独立候选复核消除大量“自证假绿”风险，但 LLM 生成的计划质量与语义复核仍受限于模型能力与用户声明的 `OutcomeSpec` / `VerifySpec` 清晰度；在纯 Markdown 兼容模式下，自写阶段 gate 仍存在结构性局限。采用前请阅读 [`agate/LIMITATIONS.md`](agate/LIMITATIONS.md)。
+Agateon 定位为**本地优先（local-first）**控制面（SQLite WAL + Git Worktree / workspace 隔离），而非操作系统级安全沙箱或分布式多租户集群。它以机械方式保证事务状态、文件范围隔离、确定性验证执行与 Worker/Reviewer 候选分离；在此之上，验证深度取决于你声明的 `VerifySpec` / 测试质量与候选模型多样性。完整信任模型与环境要求见 [`agate/LIMITATIONS.md`](agate/LIMITATIONS.md)。
 
 ## 参与贡献
 
