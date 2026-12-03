@@ -58,6 +58,7 @@ Dispatch（冻结契约 SHA-256 · 注入角色模板 · Git Worktree 或 worksp
    ```
    版本管理命令（完整安装/迁移/回退口径见 [`agate/UPGRADING.md`](agate/UPGRADING.md)）：
    ```bash
+   install.sh --versions                                  # 显式进入版本管理布局
    python3 ~/.agate/scripts/agate-install.py latest       # 更新到最新版（幂等）
    python3 ~/.agate/scripts/agate-install.py v0.83.4      # 钉指定版本
    python3 ~/.agate/scripts/agate-install.py --check      # 环境探测

@@ -139,20 +139,15 @@ def _scan_residual_old_url(repo_root):
 
 
 def test_bdd_1_readme_en_brand_statement_first_screen(repo_root):
-    """README.md 首屏（前 15 行）须含 "Agateon (formerly agate)"（新旧品牌名同时出现）。"""
+    """README.md 首屏（前 15 行）须含 Agateon 品牌标题（v0.9.0 起退役过渡期 '(formerly agate)' 提示）。"""
     head = "\n".join(_read(repo_root, "README.md").splitlines()[:15])
-    assert "Agateon (formerly agate)" in head, (
-        "README.md 首屏未找到品牌声明 'Agateon (formerly agate)'（改名前的预期红灯）"
-    )
+    assert "# Agateon" in head, "README.md 首屏未找到品牌标题 '# Agateon'"
 
 
 def test_bdd_2_readme_zh_brand_statement_first_screen(repo_root):
-    """README.zh-CN.md 首屏（前 15 行）须同时含 "Agateon" 与 "agate" 两个品牌词（不要求逐字
-    照搬英文版句式，但两个品牌词缺一不可）。
-    """
+    """README.zh-CN.md 首屏（前 15 行）须含 Agateon 品牌标题（v0.9.0 起退役过渡期 '原名 agate' 提示）。"""
     head = "\n".join(_read(repo_root, "README.zh-CN.md").splitlines()[:15])
-    assert "Agateon" in head, "README.zh-CN.md 首屏未找到新品牌词 'Agateon'（改名前的预期红灯）"
-    assert "agate" in head, "README.zh-CN.md 首屏未找到旧品牌词 'agate'（品牌沿革表述缺失）"
+    assert "# Agateon" in head, "README.zh-CN.md 首屏未找到品牌标题 '# Agateon'"
 
 
 # ---------------------------------------------------------------------------

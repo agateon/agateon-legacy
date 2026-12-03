@@ -58,6 +58,7 @@ Full runtime architecture, CLI reference, and migration playbook: [`docs/guides/
    ```
    Version management commands (see [`agate/UPGRADING.md`](agate/UPGRADING.md) for the full lifecycle matrix):
    ```bash
+   install.sh --versions                                  # enter versioned layout explicitly
    python3 ~/.agate/scripts/agate-install.py latest       # update to the latest version (idempotent)
    python3 ~/.agate/scripts/agate-install.py v0.83.4      # pin a specific version
    python3 ~/.agate/scripts/agate-install.py --check      # environment probe
