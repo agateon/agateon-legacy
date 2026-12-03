@@ -1,4 +1,29 @@
-# 首次接入指南：把 orchestrator 注册成可调用的 Agent
+# 首次接入指南：控制面运行时与平台接入
+
+## 两种接入路径（先选你要怎么用）
+
+- **路径 A（推荐）：控制面运行时（CLI / 本地 Web UI / MCP Server）**
+  无需向 Agent 平台注册 orchestrator 模板，装好 Python 3.8+ 与 `pyyaml` 后即可直接运行：
+  ```bash
+  # 1. CLI 驱动（支持单一或组合 Profile `a+b`、波次调度、人工介入队列）
+  python3 ~/.agate/current/agate/scripts/agate-rt.py create --task-id T1 --title "Demo" --intent "完成目标" --profile software-task
+  python3 ~/.agate/current/agate/scripts/agate-rt.py plan --task-id T1 --wu-id wu1 --objective "子任务" --include "src/" --verify-cmd "python3 -m pytest -q"
+  python3 ~/.agate/current/agate/scripts/agate-rt.py schedule --task-id T1
+
+  # 2. 本地 HTTP API + 独立 Web UI（http://127.0.0.1:8765/ui）
+  python3 ~/.agate/current/agate/scripts/agate-rt.py serve-http --port 8765
+
+  # 3. 挂载为 MCP Server（任何支持 JSON-RPC 2.0 stdio MCP 的客户端均可直连）
+  python3 ~/.agate/current/agate/scripts/agate-rt.py serve-mcp
+  ```
+  完整运行手册与多 Harness 适配见仓库 `docs/guides/v0.9.0-runtime-guide.md`。
+
+- **路径 B（兼容模式）：经典 Markdown 协议（P0–P8 + git hooks）**
+  如果你希望在既有项目中继续使用 Markdown 阶段卡片与 pre-commit 门禁，请按下方指南执行 `agate-setup.py` 注册 orchestrator 身份并安装 git hooks。
+
+---
+
+## 经典 Markdown 协议接入：把 orchestrator 注册成可调用的 Agent
 
 > 面向**第一次把 Agateon 接入某个项目**的人。`README.md`「快速上手」讲的是"装 Agateon 本体"，这份文档讲的是下一步——怎么让平台（**Claude Code / OpenCode / DSH / Codex**）真的能调起 orchestrator。这一步平台相关、易卡住，故单独成文。
 >

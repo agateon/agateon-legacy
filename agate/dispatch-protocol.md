@@ -1,4 +1,6 @@
-# 子 Agent 派发协议
+# 子 Agent 派发协议（Markdown 兼容模式）
+
+> **文档定位**：本文档定义 Agateon 的**经典 Markdown 协议兼容模式（P0–P8）**。若你使用本地有状态控制面运行时（`scripts/agate-rt.py` / HTTP API / MCP / Web UI / 多 Profile 组合与波次调度），请先阅读 `AGENTS.md`（本目录）与 `SETUP.md`。
 
 > 职责边界：派发操作层——可执行门槛判定命令、派发编排机制（工作量评估/并行规则/回退处理）、特殊事件恢复（详见职责声明表，P2-design.md §0）
 

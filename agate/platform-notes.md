@@ -1,5 +1,7 @@
 # Platform Notes — 各平台适配说明
 
+> **说明**：本文档汇总各宿主平台与操作系统的环境差异及接入方式；控制面运行时的多 Harness 适配器实现位于 `agate/adapters/`（详见 `agate/AGENTS.md`），下文同时保留经典 Markdown 兼容模式的平台注册与原生 Windows 适配说明。
+
 > 职责边界：平台适配权威源——各 Agent 平台（OpenCode / Claude Code / Codex / DSH 等）能力矩阵、Windows 原生安装指南（详见职责声明表，P2-design.md §0）。
 > **接入步骤**见 `SETUP.md` 步骤 2（或其推荐形式：一条命令 `python3 ~/.agate/scripts/agate-setup.py`）；本文只做**能力差异与平台特性**说明，不重复接入命令。
 > **结构**：「平台速览」→ 各平台详情 → 「受限 harness 通用约束」（沙箱写权限 + 进程存活）→ 「Windows 原生」（运行环境）→ 「跨平台通用机制」两节（gate 平台无关性 / 跨 CLI 判成败）。

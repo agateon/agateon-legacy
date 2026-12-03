@@ -1,4 +1,6 @@
-# /loop 自动编排设计
+# /loop 自动编排设计（Markdown 兼容模式）
+
+> **文档定位**：本文档定义 Agateon 的**经典 Markdown 协议兼容模式（P0–P8）**。若你使用本地有状态控制面运行时（`scripts/agate-rt.py` / HTTP API / MCP / Web UI / 多 Profile 组合与波次调度），请先阅读 `AGENTS.md`（本目录）与 `SETUP.md`。
 
 > agate，把"手动逐阶段触发"升级为"自动推进"
 

@@ -1,6 +1,6 @@
-# Agateon 协议本体
+# Agateon 运行时与协议本体
 
-> 本目录是 **Agateon 协议的运行时本体**。
+> 本目录是 **Agateon 控制面运行时与协议本体**（双模架构：Python + SQLite WAL 控制面运行时 + 经典 Markdown 协议兼容模式）。
 > `~/.agate` 是**版本管理根目录**（`~/.agate/vX.Y.Z/` 版本目录 + `latest`/`current` 指针），本目录即某版本的协议本体（`~/.agate/current/agate`）。v0.73.0 起不再支持软链形态的 `~/.agate`，迁移指引见 `UPGRADING.md`「v0.73.0」节。
 > 路径表述：协议文档内写 `{agate_root}/WORKFLOW.md` 等于 `本目录/WORKFLOW.md`（`{agate_root}` 经项目版本解析得到，见 `agate-resolve.py`）。
 
@@ -19,7 +19,7 @@
 | 你要做什么 | 看这里 |
 |------|------|
 | 第一次接入 Agateon 到我的项目（把 orchestrator 注册成可调用的 agent）| 一条命令：`python3 ~/.agate/scripts/agate-setup.py`；平台差异见 `SETUP.md` 步骤 2 |
-| 使用 v0.9.0 有状态控制面运行时（CLI / HTTP API / MCP / Web UI） | `scripts/agate-rt.py`（见下方「v0.9.0 控制面运行时」节；完整指南见仓库 `docs/guides/v0.9.0-runtime-guide.md`）|
+| 使用有状态控制面运行时（CLI / HTTP API / MCP / Web UI） | `scripts/agate-rt.py`（见下方「v0.9.0 控制面运行时」节；完整指南见仓库 `docs/guides/v0.9.0-runtime-guide.md`）|
 | 理解 P0-P8 阶段流程与裁剪规则 | `WORKFLOW.md`（主流程，主入口） |
 | 查跨阶段规则（retry 上限 / 状态转移 / C8 评审映射）| `rules/`（phases.yaml / dispatch.yaml / roles.yaml 权威源 + schema/ + 既有 review-mapping.md / state-transitions.md md）|
 | 理解 orchestrator-template.md 本身该怎么用 | `orchestrator-template.md`（对所有项目内容完全一致，符号链接，不拷贝——项目特定信息写 `assets/templates/project.md`）|
@@ -29,15 +29,15 @@
 | 用 git 持久化状态 | `git-integration.md` |
 | /loop 自动编排 | `loop-orchestration.md` |
 | 不同平台适配（Claude Code / OpenCode / Codex / DSH / Windows 原生）| `platform-notes.md`（能力差异权威源）；接入步骤见 `SETUP.md` 步骤 2 |
-| 已知局限 | `LIMITATIONS.md`（使用前建议先读） |
+| 设计边界与信任模型 | `LIMITATIONS.md`（使用前建议先读） |
 | 术语表 + 上下文 | `CONTEXT.md`（Ubiquitous Language） |
 | 架构决策记录 | `adr.md`（A7 审查锚点） |
 | 存量项目升级（破坏性变更）| `UPGRADING.md` |
 | 改 Agateon 协议本体并跑测试（maintainer；**仅仓库开发者可用**，安装包不含 `tests/`）| `tests/README.md` |
 
-## v0.9.0 控制面运行时（Control-Plane Runtime）
+## 控制面运行时（Control-Plane Runtime）
 
-v0.9.0 在完整兼容既有 `P0–P8` + `P6.5` Markdown 协议的前提下，于 `agate/` 内新增了轻量 Python + SQLite WAL 控制面运行时（仅依赖 Python 3.8+ 标准库与 `pyyaml`，运行时状态保存在项目根 `.agate-runtime/` 下）：
+控制面运行时在完整兼容既有 `P0–P8` + `P6.5` Markdown 协议的前提下，于 `agate/` 内新增了轻量 Python + SQLite WAL 控制面运行时（仅依赖 Python 3.8+ 标准库与 `pyyaml`，运行时状态保存在项目根 `.agate-runtime/` 下）：
 
 - **统一薄 CLI 入口**：`scripts/agate-rt.py`
   - 任务与计划：`create`（支持 `--profile a+b` 组合 Profile 与 `--claim` 声称声明）、`plan`（支持 `--depends-on` / `--tier` / `--role`）、`list-tasks`、`status`

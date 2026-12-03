@@ -1,4 +1,6 @@
-# 状态机落盘设计
+# 状态机落盘设计（Markdown 兼容模式）
+
+> **文档定位**：本文档定义 Agateon 的**经典 Markdown 协议兼容模式（P0–P8）**。若你使用本地有状态控制面运行时（`scripts/agate-rt.py` / HTTP API / MCP / Web UI / 多 Profile 组合与波次调度），请先阅读 `AGENTS.md`（本目录）与 `SETUP.md`。
 
 > 职责边界：状态机权威源——阶段转移规则、重试上限唯一权威数值表、PAUSED 恢复机制（详见职责声明表，P2-design.md §0）
 

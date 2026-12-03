@@ -1,11 +1,11 @@
 # 设计边界与信任模型（Design Boundaries & Trust Model）
 
-> 本文档说明 Agateon v0.9.0 的**确定性工程边界**——哪些保证由控制面机械执行，哪些责任仍归属使用者与宿主环境。
+> 本文档说明 Agateon 的**确定性工程边界**——哪些保证由控制面机械执行，哪些责任仍归属使用者与宿主环境。
 > 清晰的边界本身是工程可信度的一部分，帮助你把 Agateon 用在最合适的场景，而不是误当成万能沙箱。
 
-## 一、Agateon v0.9.0 控制面机械保证什么
+## 一、控制面运行时机械保证什么
 
-在 v0.9.0 控制面运行时（`agate-rt.py` / HTTP API / MCP / Web UI）下，以下能力由本地确定性代码强制执行，不依赖 LLM 自觉：
+在控制面运行时（`agate-rt.py` / HTTP API / MCP / Web UI）下，以下能力由本地确定性代码强制执行，不依赖 LLM 自觉：
 
 - **事务化状态与幂等**：所有 `Task`、`WorkUnit`、`Dispatch`、`AssuranceRecord` 与 `Event` 在 SQLite WAL 单事务落盘；先落 intent 再派发外部进程，中断后通过 5 路 `UNKNOWN` 收敛恢复，不重复触发副作用。
 - **机械隔离与越权拦截**：`software-task`（及含该成分的组合 Profile）在独立 detached Git Worktree 中运行，验证前做机械变更集扫描，越界修改不会静默合回主工作区。
@@ -19,7 +19,7 @@
 **工程实践**：高风险变更（数据迁移、权限、资金逻辑）应声明明确的 `VerifySpec` 与 `Claim`，必要时开启 `--semantic-review` 并在 Human Attention Queue 保留人工终审。
 
 ### 2. 异源独立复核取决于你配置的候选池
-v0.9.0 在运行时强制隔离 Worker 与 Reviewer 候选 ID，并支持跨 Harness 适配器与动态 `dispatch-tiers` 路由。但如果你只为所有候选配置了同一个底层模型，同一训练分布下的共性盲区仍可能重叠。
+控制面运行时强制隔离 Worker 与 Reviewer 候选 ID，并支持跨 Harness 适配器与动态 `dispatch-tiers` 路由。但如果你只为所有候选配置了同一个底层模型，同一训练分布下的共性盲区仍可能重叠。
 **工程实践**：对关键复核环节配置跨模型或跨厂商候选，即可获得真正的异源独立视角。
 
 ### 3. 本地单机控制面，非多租户分布式沙箱

@@ -17,6 +17,17 @@ Agateon 的校验器（`agate-state-yaml-check.py` 等）**只在 .state.yaml �
 
 ---
 
+## 控制面运行时接入与迁移（双模无感演进）
+
+控制面运行时（`agate/scripts/agate-rt.py` 及 `agate/{core,profiles,runtime,adapters,assurance,interfaces}`）与既有 Markdown 协议采用**双模隔离**设计：
+
+- **零改写共存**：控制面状态独立存储在项目根 `.agate-runtime/`（已被 `gitignore-fragment.txt` 忽略），绝不修改既有 `agate-workspace/tasks/`、`phases.yaml` 或 git hooks。
+- **历史只读导入**：运行 `python3 agate/scripts/agate-rt.py import-legacy --tasks-dir agate-workspace/tasks` 可将历史 Markdown 任务与 `gate-events.jsonl` 只读导入本地 SQLite，便于在 Web UI / CLI 中统一检索。
+- **账本只读导出**：运行 `python3 agate/scripts/agate-rt.py export-ledger --task-id <ID> --output <DIR>` 可导出通过 `check-events.py` 校验的标准哈希链 `gate-events.jsonl`。
+- **备份与零成本回退**：备份 `.agate-runtime/runtime.db`（或使用 `sqlite3 .agate-runtime/runtime.db ".backup backup.db"`）即可持久化控制面数据；若需退回纯 Markdown 模式，直接删除 `.agate-runtime/` 即可，无需数据迁移。
+
+---
+
 ## 1. 通用升级步骤
 
 ```bash

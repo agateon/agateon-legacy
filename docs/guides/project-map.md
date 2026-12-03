@@ -10,7 +10,7 @@
 
 ## 1. 这是什么
 
-Agateon（原 agate，2026-08 改名，意为 "agent gates on"）是 **Intent-to-Outcome 控制面运行时（`agate/{core,profiles,runtime,adapters,assurance,interfaces}` + `agate-rt.py`）与文档/脚本型 AI Agent 编排协议**（v0.9.0 运行时权威指南见 `docs/guides/v0.9.0-runtime-guide.md`）。在传统协议模式下，主 Agent
+Agateon（意为 "agent gates on"）是 **Intent-to-Outcome 本地有状态 AI Agent 控制面运行时（`agate/{core,profiles,runtime,adapters,assurance,interfaces}` + `agate-rt.py`）**，同时向下兼容经典 Markdown 协议（`P0–P8` + `P6.5`）（运行时权威指南见 `docs/guides/v0.9.0-runtime-guide.md`）。在传统协议模式下，主 Agent
 把每个阶段派发给独立上下文的 subagent，每阶段之后跑一次客观 gate（exit code / git 状态 /
 BDD 计数），状态机才前进；状态全部落盘到版本控制下的 Markdown。
 
@@ -24,7 +24,7 @@ BDD 计数），状态机才前进；状态全部落盘到版本控制下的 Mar
 | 区块 | 职责 | 权威入口 | 改动影响 |
 |------|------|----------|----------|
 | `<根>` | 项目开发资料：README（中英）/ CHANGELOG / docs / archived / 根 `AGENTS.md` | `AGENTS.md`（开发指引）| **开发 checkout**——改动走分支 + PR；**worktree 是隔离选择而非必需**（见 `AGENTS.md`「改动通道」） |
-| `agate/` | **协议本体**：阶段卡片 / 角色库 / 脚本 / 模板 / rules | `agate/AGENTS.md` → `agate/WORKFLOW.md` | 改它触发 SELF-GATE（见 `SELF-GATE.md`）；**运行时稳定版来自 `~/.agate/current/agate/`**（版本管理布局，与开发 checkout 解耦） |
+| `agate/` | **运行时与协议本体**：控制面内核（`core`/`profiles`/`runtime`/`adapters`/`assurance`/`interfaces`）+ `agate-rt.py` + 兼容协议（阶段卡片/角色库/脚本/rules） | `agate/AGENTS.md` → `docs/guides/v0.9.0-runtime-guide.md` | 改它触发 SELF-GATE（见 `SELF-GATE.md`）；**运行时稳定版来自 `~/.agate/current/agate/`**（版本管理布局，与开发 checkout 解耦） |
 | `agate-workspace/` | **任务数据**：tasks（含各任务 `.state.yaml`）/ roadmap / debt / reviews 等 9 个子目录 | `agate-workspace/tasks/active-tasks.md`、`agate-workspace/roadmap/roadmap.md` | roadmap 回写 `done` 是 P8 gate 硬校验（RM-AG0043） |
 | `site/` | **产品 Web 层**：VitePress 站点（首页 + 博客 + 中文 i18n）| `site/guides/README.md` | 在协议 gate 治理之外；唯一硬校验 = `npm run build`；博客发布须过独立评审 |
 
@@ -80,13 +80,12 @@ BDD 计数），状态机才前进；状态全部落盘到版本控制下的 Mar
 | 当前阶段具体怎么执行 | `agate/phase-cards/`（渐进披露，按阶段读卡片）|
 | 查跨阶段规则 / 重试上限 / 评审映射 | `agate/rules/phases.yaml`（+ `dispatch.yaml` / `roles.yaml`）、`agate/state-machine.md` |
 | 看协议本体架构全貌 | `agate-workspace/agents/CODE-MAP.md` |
-| 查跨任务可复用知识 / 踩坑 | `docs/agents/knowledge-index.md` |
 | 查决策记录（含被否决方案）| `docs/design-notes/README.md` |
 | 查技术债 | `agate-workspace/debt/tech-debt.md`（`check-debt.py` 校验）|
 | 看需求登记 / 任务看板 | `agate-workspace/roadmap/roadmap.md`、`agate-workspace/tasks/active-tasks.md` |
 | 跑/写测试（maintainer）| `agate/tests/README.md` |
 | 升级前查破坏性变更 | `agate/UPGRADING.md` |
-| 了解结构性局限 | `agate/LIMITATIONS.md` |
+| 查阅设计边界与信任模型 | `agate/LIMITATIONS.md` |
 | 发版（release）| 根 `AGENTS.md`「版本发布清单」+ `CHANGELOG.md` |
 | 接站点 / 博客任务 | `site/guides/README.md`（必读 CONTRIBUTING + BLOG-STANDARDS）|
 | 了解 CI docs-only 快路径机理 | `docs/guides/ci-docs-only-playbook.md` |

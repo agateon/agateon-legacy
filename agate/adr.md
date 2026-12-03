@@ -1,4 +1,4 @@
-# agate 架构决策记录（ADR）
+# Agateon 架构决策记录（ADR）
 
 > 本文件记录 agate 协议的核心架构决策：做了什么决定、为什么、有什么后果。
 > 审查员在 A7（设计原则一致性）审查时引用本文件。
@@ -716,3 +716,24 @@ task_id + \`bump_type\` 意图 + 交付收尾 + CI 全绿（含 push 口径）�
   所有非 legacy 新任务须为等级 2（详见 `UPGRADING.md` 对应节，**如实框定为面向新任务的准入行为变化**）。
 - 关联：ADR-002（可判定性）、ADR-013（gate 生产者无关性）、ADR-015（实质 / 非实质）、
   `agate/UPGRADING.md`（TAG0051 节）、`agate/state-machine.md` P8→READY 转移行。
+
+---
+
+## ADR-017: 演进为本地有状态控制面运行时并保持双模零损兼容
+
+- **状态**：已采纳并落地
+- **背景**：纯 Markdown 协议模式下，编排状态推进与自写文档校验高度依赖主 Agent 自觉（见 ADR-001/ADR-005），且固定 P0–P8 阶段流水线难以自然适配非代码类任务（如通用运营、证据型调研）。
+- **决策**：在 `agate/` 内新增基于 Python 3.8+ 标准库、`pyyaml` 与 SQLite WAL 的本地控制面运行时（`agate/{core,profiles,runtime,adapters,assurance,interfaces}` + `agate/scripts/agate-rt.py`），将状态事务、Intent-Before-Launch 幂等、隔离执行、独立确定性/语义验证与人工介入队列收敛到确定性代码层；同时运行时状态独立落盘在 `.agate-runtime/`，与既有 `agate-workspace/tasks/` 零冲突共存，通过 `import-legacy` / `export-ledger` 单向只读互通。
+- **后果**：
+  - 核心不变量（不可自证、不可冒充、崩溃可收敛、变更不越界）由代码层机械保证，不再依赖主 Agent 提示词自觉；
+  - 既有 P0–P8 项目零破坏升级，随时移除 `.agate-runtime/` 即可无损回退。
+
+## ADR-018: 三层正交编排边界（Profile 静态叠加 / WorkUnit 依赖波次 / 外层动态决策）
+
+- **状态**：已采纳并落地
+- **背景**：引入多 Profile 与多 WorkUnit 后，存在将 `then` / `if` / `while` 流程控制塞入 Profile YAML 的诱惑，容易退化为难以维护的静态配置编程语言。
+- **决策**：将编排职责严格拆分为三个正交层：
+  1. **Profile 组合层（`a+b` 静态叠加）**：仅声明单步执行策略——`isolation_mode`（`git_worktree` / `workspace`）、`assurance_rules`（越权审计、Claim 证据门禁、语义复核门禁、`default_verify_commands`）与 `role_templates`，组合时遵循“取严不降级”原则；
+  2. **WorkUnit 调度层（依赖与并发波次）**：通过 `depends_on` 与 `ScopeSpec` 文件域不重叠自动切分并行/串行波次；
+  3. **外层编排者或人类（动态分支与重规划）**：通过 CLI / HTTP / MCP / Web UI 消费四态验证结果与 `HumanAttentionQueue`，按需动态规划新 WorkUnit 或裁决 `APPROVE` / `REJECT` / `RETRY`。
+- **后果**：Profile 保持简洁、可组合、可哈希冻结；非代码任务（`general-task` / `research-evidence`）无需 Git 即可独立运行；避免过早引入静态 Workflow DSL 的维护负担。

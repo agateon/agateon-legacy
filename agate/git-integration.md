@@ -1,4 +1,6 @@
-# Git 集成：状态落盘的持久化
+# Git 集成：状态落盘的持久化（Markdown 兼容模式）
+
+> **文档定位**：本文档定义 Agateon 的**经典 Markdown 协议兼容模式（P0–P8）**。若你使用本地有状态控制面运行时（`scripts/agate-rt.py` / HTTP API / MCP / Web UI / 多 Profile 组合与波次调度），请先阅读 `AGENTS.md`（本目录）与 `SETUP.md`。
 
 > Agateon 定义"状态文件何时入 git"——这是状态落盘真正生效的保证
 

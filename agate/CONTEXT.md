@@ -1,9 +1,26 @@
-# agate 术语表 + 上下文
+# Agateon 术语表 + 上下文
 
-> 统一定义 agate 协议中的关键术语。定义的权威来源是各协议文件，本表是补充入口。
-> 新读者（或审查 subagent）可从此处快速理解术语，再按"首次定义位置"回溯详情。
+> 统一定义 Agateon 控制面运行时与 Markdown 协议中的关键术语。定义的权威来源是对应代码模块与协议文件，本表是快速入口。
 
-## 术语表
+## 控制面运行时核心术语
+
+| 术语 | 定义 | 权威定义位置 |
+|------|------|------------|
+| `Task` | 顶层履约任务实体，承载结构化 `IntentSpec`（原始意图/约束/非目标）、`OutcomeSpec`（验收标准与 `Claim` 清单）及绑定的 `ProfileSpec` 指纹 | `agate/core/models.py` |
+| `WorkUnit` | 任务下拆解出的有界可验证工作单元，自带 `ScopeSpec`（允许/排除路径）、`depends_on`、`expected_outputs`、`VerifySpec` 与 `tier`/`role` | `agate/core/models.py` |
+| `Dispatch` | 对单个 `WorkUnit` 的一次不可变派发尝试，记录冻结的 `DispatchContract` SHA-256、候选 ID、适配器、隔离目录与变更集审计 | `agate/core/models.py` |
+| `AssuranceRecord` | 独立验证层产出的四态裁决记录（`PASS` / `FAIL` / `UNKNOWN` / `NEEDS_HUMAN_DECISION`）及结构化 `EvidenceItem` 证据列表 | `agate/core/models.py` |
+| `Event` | 本地 SQLite WAL 中与实体状态变更同事务落盘的单调递增审计事件，可只读导出为哈希链 `gate-events.jsonl` | `agate/runtime/store.py` |
+| `ProfileSpec` | 版本化策略契约（内置 `general-task` / `research-evidence` / `software-task`），驱动隔离模式（`git_worktree` vs `workspace`）、默认验证规则、语义/声称门禁与角色模板；支持 `a+b` 取严叠加组合 | `agate/profiles/` |
+| `Claim` | 任务声明的可证伪事实/成果声称，要求绑定具体证据引用（`evidence_refs`），在 `require_claims_evidence` 启用时未验证不得自动放行 | `agate/core/claims.py` |
+| `WorkUnitScheduler` | 多 WorkUnit 波次调度器，负责依赖环检测、按依赖就绪筛选与文件域不重叠并发分批，结合 `DispatchTierRouter` 路由候选 | `agate/runtime/scheduler.py` |
+| `HumanAttentionQueue` | SQLite 持久化的统一人工介入队列，收敛范围越界、工作区冲突、无证据 Claim 与 `NEEDS_HUMAN_DECISION`，支持 `APPROVE` / `REJECT` / `RETRY` | `agate/runtime/attention.py` |
+| `ExecutionAdapter` | 可插拔执行适配器接口，统一封装多 Harness CLI / Headless / Subprocess / Mock 的启动、轮询、取消与结果采集 | `agate/adapters/` |
+| `DeterministicVerifier` | 运行在 Worker 上下文之外的独立确定性校验器，通过非 shell `argv` 执行验证命令并核验产物 SHA-256 与变更集边界 | `agate/assurance/verifier.py` |
+| `IndependentSemanticReviewer` | 独立语义复核器，代码层强制禁止同一 candidate 自审（`ReviewerIndependenceError`），过滤非实质文书噪音并核验 `Claim` 证据绑定 | `agate/assurance/semantic_reviewer.py` |
+| `agate-rt.py` | 控制面运行时薄 CLI 入口，提供 `create` / `plan` / `schedule` / `dispatch` / `attention` / `resume` / `serve-http` / `serve-mcp` / `import-legacy` / `export-ledger` 等全部操作 | `agate/scripts/agate-rt.py` |
+
+## 经典 Markdown 协议术语（P0–P8 兼容模式）
 
 | 术语 | 定义 | 首次定义位置 |
 |------|------|------------|

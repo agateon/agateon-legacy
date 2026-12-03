@@ -1,4 +1,4 @@
-# agate 自身变更的 gate（self-gate）
+# Agateon 自身变更的 gate（self-gate）
 
 > agate 改自己的协议文档或脚本时，必须走本流程。
 > 和项目侧 agate 流程对等：项目用 check-gate.py + P2 评审；agate 自身用 `check-protocol-consistency.py`

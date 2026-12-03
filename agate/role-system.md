@@ -1,4 +1,6 @@
-# 双层角色体系
+# 双层角色体系（Markdown 兼容模式）
+
+> **文档定位**：本文档定义 Agateon 的**经典 Markdown 协议兼容模式（P0–P8）**。若你使用本地有状态控制面运行时（`scripts/agate-rt.py` / HTTP API / MCP / Web UI / 多 Profile 组合与波次调度），请先阅读 `AGENTS.md`（本目录）与 `SETUP.md`。
 
 > agate，解决"角色库只有评审角色、没有执行角色、不支持自定义"的问题
 
