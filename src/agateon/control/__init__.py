@@ -1,5 +1,15 @@
 """Deterministic control plane for Agateon v1.0.0."""
 
+from agateon.control.assurance import (
+    AssuranceEngine,
+    GoalAssuranceReport,
+    Tier2ReviewPlan,
+)
+from agateon.control.contract import (
+    ContractManager,
+    ContractMutationDeniedError,
+    compute_contract_hash,
+)
 from agateon.control.gate import (
     ActionCategory,
     ActionProposal,
@@ -20,11 +30,17 @@ __all__ = [
     "SKILL_INJECTION_ROOT",
     "ActionCategory",
     "ActionProposal",
+    "AssuranceEngine",
+    "ContractManager",
+    "ContractMutationDeniedError",
     "GateDecision",
+    "GoalAssuranceReport",
     "PreActionGate",
     "SkillInjectionManifest",
     "SkillProvisioner",
     "SkillSupplyChainError",
+    "Tier2ReviewPlan",
+    "compute_contract_hash",
     "compute_skill_sha256",
     "parse_skill_frontmatter",
     "verify_skill_package",
