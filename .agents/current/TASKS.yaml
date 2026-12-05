@@ -40,6 +40,7 @@ tasks:
     bdd_criteria:
       - "StoragePort 抽象端口与 SqliteLedgerStore 补齐 profiles、skills、plan_revisions、work_units、memory_entries 的持久化读写与更新方法"
       - "支持幂等 Schema 迁移，兼容既有 G1 数据库文件且所有写操作维持哈希链审计与 WAL 事务一致性"
+      - "支持 Intent-Before-Dispatch：落盘 Attempt(status=PENDING) 与崩溃恢复收敛为 UNKNOWN 的持久化接口"
       - "AST 依赖倒置守卫与既有 47 条测试保持 100% 绿灯"
     status: TODO
     depends_on: [T000]
@@ -174,7 +175,7 @@ tasks:
     bdd_criteria:
       - "新增 src/agateon/adapters/dsh.py 实现 HarnessAdapter 协议：dsh 可执行探测、能力矩阵、fast/standard/deep 档位映射与无污染 Skill 上下文装配"
       - "无 dsh 二进制时诚实回报 available=False，严禁导入 isolation/ 或 storage/"
-      - "新增单测标记 @pytest.mark.contract('G2-C5') 覆盖探测、档位路由与缺失二进制降级"
+      - "新增单测标记 @pytest.mark.contract('G2-C5') 覆盖探测、fast/standard/deep 档位路由行为级差异（防假旋钮）与缺失二进制降级"
     status: TODO
     depends_on: [T198]
     fail_count: 0
@@ -194,7 +195,7 @@ tasks:
       - src/agateon/adapters/cmdstream.py
       - .agents/current/DECISIONS.md
     bdd_criteria:
-      - "解析 DSH 事件流为 CmdStream IR：优先识别顶层 message.isError 与退出信号，正确驱动存活与逻辑空转检测"
+      - "解析 DSH 事件流为 CmdStream IR：优先识别顶层 message.isError、退出信号与可选 usage（缺失时标 unavailable），正确驱动存活与逻辑空转检测"
       - "覆盖正常输出、顶层 isError 失败、空转重复输出与畸形 JSON 容错单测"
     status: TODO
     depends_on: [T106a]
@@ -215,7 +216,8 @@ tasks:
       - src/agateon/control/assurance.py
       - src/agateon/control/flow.py
     bdd_criteria:
-      - "扩展 src/agateon/control/assurance.py 与 flow.py：高风险场景在存在第二可用 Harness 时执行 Tier 3 异源交叉复核"
+      - "扩展 src/agateon/control/assurance.py 与 flow.py：高风险场景在存在第二可用 Harness/不同模型家族时执行 Tier 3 异源交叉复核，并在代码层强制校验不可同源冒充 Tier 3"
+      - "落实按缺陷类别停止规则：P0/P1 清零即放行，P2/P3 记入 VerifiableReceipt（含可选 usage/revision_count）但不触发返工循环"
       - "仅具备单一 Harness 时绝不阻断交付，自动执行 Tier 1 + Tier 2 并在 AssuranceRecord 与 Verifiable Receipt 中显式标注 uncovered_gaps 与复核边界"
       - "新增测试标记 @pytest.mark.contract('G2-C6') 覆盖双 Harness Tier 3 与单 Harness 诚实降级"
     status: TODO
