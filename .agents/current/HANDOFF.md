@@ -1,9 +1,5 @@
 # HANDOFF — Goal G2（M2）
 
-- **当前状态**：`T101`（`ControlPlaneStoragePort` 与 SQLite WAL Schema v2 持久化扩展及 Intent-Before-Dispatch `PENDING`→`UNKNOWN` 崩溃恢复）已由 `Agateon_gabc_00`（epoch 19）完成实施并流转至 `IN_REVIEW`。
-- **锁状态**：本轮收口后将通过 `proto.py unlock` 释放为 `status: "unlocked"`，保留 `fencing_token: 19`。
-- **关键变更**：
-  - `src/agateon/plugins/protocols.py`：新增 `ControlPlaneStoragePort(GateStoragePort, Protocol)`，覆盖 Profile/Skill/PlanRevision/WorkUnit/MemoryEntry 与 Attempt Intent 持久化接口；
-  - `src/agateon/storage/ledger.py`：新增幂等 `_SCHEMA_V2_SQL`（v1→v2 迁移）、六表 CRUD、`COMPLETED` 态 `WorkUnit` 不可变写保护及 `record_attempt_intent`/`complete_attempt`/`recover_pending_attempts`；
-  - `tests/unit/test_ledger_and_gate.py`：补齐迁移兼容性、五实体读写更新、`COMPLETED` 不可变守卫及 Intent-Before-Dispatch 崩溃恢复单测。
-- **下一轮唯一切入点**：认领 `T101` 的独立评审（`REVIEW` 模式），核查 `ControlPlaneStoragePort` 依赖倒置、Schema v2 迁移幂等性、`WorkUnit` 不可变守卫与 `PENDING`→`UNKNOWN` 恢复语义；通过则流转 `DONE` 并解锁 `T102`/`T104`/`T105`，不通过则退回 `TODO` 并令 `review_rounds + 1`。
+- **当前状态**：槽位 `Agateon_ghs_05`（epoch 20）完成 **`T101`** 跨轮独立评审并置 **`DONE`**（目标提交 `c035094b`）：核验 `ControlPlaneStoragePort` 协议扩展、SQLite WAL v1→v2 幂等迁移、六表 CRUD、`COMPLETED` 态 `WorkUnit` 不可变写保护及 Intent-Before-Dispatch `PENDING`→`UNKNOWN` 崩溃恢复，严守 `write_scope` 且无 `@skip`/弱化断言；云端 CI（`c035094b`）`completed/success`，本地 `./.agents/scripts/init.sh`（`55 passed`）与 `T101` `verify_cmd` 全绿。
+- **锁状态**：已通过 `proto.py unlock` 释放为 `status: "unlocked"`，保留 `fencing_token: 20`。
+- **下一轮唯一切入点**：认领 **`T102`**（`src/agateon/control/profile.py` 6 要素 Profile 校验、DAG 展开与资源冲突调度器，绑定 `@pytest.mark.contract("G2-C1")`）。
