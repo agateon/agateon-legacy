@@ -1,20 +1,18 @@
 # HANDOFF — Goal G2 (M2)
 
-- **Last Updated**: `2026-12-05T15:51:30Z`
-- **Last Slot / Epoch**: `Agateon_ghs_05` / `epoch=42` (`REVIEW` of `T998`)
+- **Last Updated**: `2026-12-05T23:20:30Z`
+- **Last Slot / Epoch**: `Agateon_ghs_05` / `epoch=43` (`IMPLEMENT` of `T999`)
 - **Integration Branch**: `dev/auto-dev`
 
 ## Latest Completed Work
-- **T998 REVIEWED → `DONE`**（终态横向红队审计与全仓异常/孤儿文档处置，PROTOCOL L2 门禁，评审提交 `dfb39944`）：
-  - Verified strict `write_scope` and 2 Phase 2 red-team P1 fixes (`cmdstream.py` failure-status exit classification without numeric `exit_code`; `dsh.py` Fail-Closed rejection of `REVOKED` skills in `prepare_skills`) plus regression tests in `tests/unit/test_phase2_redteam.py`.
-  - Verified `python3 .agents/scripts/hygiene_check.py --strict-contracts`: **`7/7` Goal clauses mapped (`G2-C1..G2-C7`), 0 broken links, 0 stale claims, 0 orphan Markdown files**.
-  - Verified honest M2 L2 docs sync in `README.md`, `README.zh-CN.md`, and `docs/v1/ROADMAP.md` (explicitly noting pending local `T999` L3 real-harness verification before merging to `main`), and updated `last_gate_sha: "dfb39944"`.
-  - Verified GitHub Actions cloud CI Run #82 on `dfb39944` (`dev/auto-dev`) `completed/success`; local `init.sh` `99 passed, 1 deselected`.
+- **T999 IMPLEMENTED → `IN_REVIEW`**（L3 真实环境端到端验收：真实 OpenCode 1.19.6 + 真实 Linux `unshare` OS 沙箱闭环实测与证据落盘）：
+  - Extended `tests/integration/test_real_opencode_l3.py` with `test_real_opencode_l3_m2_profile_skill_memory_and_assurance_closure` covering 6-element Profile DAG (`v1`) → `DynamicPlanner` (`v2`) → 4-state Skill (`verified`, zero-pollution injection/strip) → 3-layer AUDN Memory (`ADD`/`NOOP`/context bundle injection) → honest `DshAdapter` probe (`available=false`) + single-harness Tier 2 fallback → offline `verify-receipt --json` verification under real `opencode 1.19.6` (`xrouter/nx1`) and real Linux `unshare` OS sandbox.
+  - Executed `pytest -m real_harness -v -s`: **`2 passed, 99 deselected in 25.18s`** (`goal-l3-git_worktree` 5,708 ms, `goal-l3-staged_cow` 6,413 ms, `goal-m2-l3-opencode` 10,784 ms; all `PASS`, `write_back_applied: true`, `.agents/` zero pollution, offline `verify-receipt` `valid: true`).
+  - Recorded complete reproducible evidence (zero secrets) in `.agents/current/L3-EVIDENCE.md`.
 
 ## Current Goal G2 Progress
-- **DONE (All L1/L2 Tasks Complete)**: `T000`, `T101`–`T105`, `T198`, `T106a`, `T106b`, `T107`, `T108a`, `T108b`, `T998` (`last_gate_sha=dfb39944`).
-- **Remaining (Local L3 Gate Only)**: **`T999`** (`node_requirement: local_opencode` — real Linux/WSL2 OS sandbox + real OpenCode/DSH end-to-end verification and `.agents/current/L3-EVIDENCE.md`).
+- **DONE**: `T000`, `T101`–`T105`, `T198`, `T106a`, `T106b`, `T107`, `T108a`, `T108b`, `T998`
+- **IN_REVIEW**: **`T999`** (final task of Goal G2!)
 
 ## Next Entry Point
-- **Local Node (`local_opencode`)**: Claim **`T999`** with `--capabilities local_opencode`, run `pytest -m real_harness -v` against real OpenCode (and DSH if installed), record offline-verified receipt evidence in `.agents/current/L3-EVIDENCE.md`, and initiate two-phase release (`releasing` → release PR → `completed`).
-- **Cloud Nodes (no real `opencode`)**: Do not lock; `proto.py next --json` will return `SKIP_CAPABILITY` for `T999` until the local node finishes L3 verification.
+- Claim **`T999`** in **`REVIEW`** mode via `python3 .agents/scripts/proto.py next --json` for independent review of `test_real_opencode_l3.py` and `.agents/current/L3-EVIDENCE.md`, mark `T999` `DONE`, and initiate two-phase release (`releasing` → release PR to `main` → `completed`).

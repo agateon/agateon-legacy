@@ -308,7 +308,7 @@ tasks:
     bdd_criteria:
       - "在真实 Linux/WSL2 OS 沙箱下用真实 OpenCode（及本机可用时加测 DSH）跑通 M2 Profile DAG + Skill + Memory + 验收闭环"
       - "离线 VerifiableReceipt 验真通过，完整命令与输出证据落盘 .agents/current/L3-EVIDENCE.md"
-    status: TODO
+    status: IN_REVIEW
     depends_on: [T998]
     fail_count: 0
     review_rounds: 0
