@@ -74,7 +74,7 @@ tasks:
   - id: T004
     milestone: M1-Step2
     title: 实现 SQLite WAL 存储账本（含 artifacts 与双收件箱）与 Pre-Action Gate 原子授权
-    status: TODO
+    status: IN_REVIEW
     depends_on: [T001]
     context_files:
       - docs/v1/SYSTEM-TECH-SPEC.md

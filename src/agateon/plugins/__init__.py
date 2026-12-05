@@ -1,6 +1,7 @@
-"""Agateon v1.0.0 port protocols and lightweight extension registry."""
+"""Plugin port Protocols and lightweight ExtensionRegistry for Agateon v1.0.0."""
 
 from agateon.plugins.protocols import (
+    GateStoragePort,
     HarnessAdapter,
     SandboxBackend,
     StoragePort,
@@ -17,6 +18,7 @@ from agateon.plugins.registry import (
 __all__ = [
     "ENTRY_POINT_GROUPS",
     "ExtensionRegistry",
+    "GateStoragePort",
     "HarnessAdapter",
     "PluginConflictError",
     "PluginNotFoundError",

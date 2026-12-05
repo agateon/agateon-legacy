@@ -10,11 +10,16 @@ from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
 from agateon.domain.models import (
+    ActionGrant,
+    Artifact,
     AttemptRequest,
     CmdStreamEvent,
     Evidence,
     HarnessCapabilities,
+    InboxItem,
+    InboxType,
     IsolatedWorkspace,
+    LedgerEvent,
     OutcomeContract,
     SandboxPolicy,
     SandboxProbeReport,
@@ -89,3 +94,38 @@ class StoragePort(Protocol):
         amount: int,
         now_iso: str,
     ) -> bool: ...
+
+
+@runtime_checkable
+class GateStoragePort(StoragePort, Protocol):
+    """Extended storage port for grants, dual inbox, artifacts, and ledger inspection."""
+
+    def save_grant(self, grant: ActionGrant) -> None: ...
+
+    def get_grant(self, grant_id: str) -> ActionGrant | None: ...
+
+    def revoke_grant(self, grant_id: str, revoked_at: str) -> bool: ...
+
+    def create_inbox_item(self, item: InboxItem) -> InboxItem: ...
+
+    def list_inbox_items(
+        self,
+        *,
+        goal_id: str | None = None,
+        inbox_type: InboxType | None = None,
+        status: str | None = None,
+    ) -> list[InboxItem]: ...
+
+    def decide_inbox_item(
+        self,
+        item_id: str,
+        status: str,
+        decided_by: str,
+        decided_at: str,
+    ) -> bool: ...
+
+    def save_artifact(self, artifact: Artifact) -> None: ...
+
+    def list_artifacts(self, goal_id: str) -> list[Artifact]: ...
+
+    def list_events(self, goal_id: str | None = None) -> list[LedgerEvent]: ...
