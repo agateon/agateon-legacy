@@ -12,14 +12,22 @@ from agateon.isolation.sandbox import (
     UnshareSandboxBackend,
     select_sandbox_backend,
 )
+from agateon.isolation.workspace import (
+    GitWorktreeIsolator,
+    StagedWorkspaceIsolator,
+    select_workspace_isolator,
+)
 
 __all__ = [
     "BwrapSandboxBackend",
     "DegradedNoSandboxBackend",
+    "GitWorktreeIsolator",
     "LinuxSandboxBackend",
+    "StagedWorkspaceIsolator",
     "UnshareSandboxBackend",
     "evaluate_sandbox_status",
     "hash_directory_tree",
     "run_sandbox_probe",
     "select_sandbox_backend",
+    "select_workspace_isolator",
 ]
