@@ -1,24 +1,41 @@
-# Goal G1 — Agateon v1.0.0 Prototype 1（Linux/WSL2 + OpenCode 可信核心闭环）
+# Goal G2（M2）：Profile 任务流、Skill 生命周期、三层记忆与 DSH 接入
 
-> **Goal ID**：`G1`  
-> **基准文档**：`docs/v1/PRODUCT-BASELINE.md`、`docs/v1/SYSTEM-TECH-SPEC.md`（已冻结）、`docs/v1/ARCHITECTURE-AND-PROTO1.md`  
-> **目标平台与首轮 Harness**：Linux / WSL2 + **OpenCode**（`DeterministicScriptHarness` 仅用于控制面自动化测试，**不可替代 L3 真实 OpenCode 验收**）
+> **归属里程碑**：`M2（Goal G2）`（上游冻结规格：`docs/v1/PRODUCT-BASELINE.md`、`docs/v1/SYSTEM-TECH-SPEC.md`、`docs/v1/ROADMAP.md`）
+> **协议版本**：`.agents/PROTOCOL.md`（v6.3 — 条款化可执行契约 + `hygiene_check.py --strict-contracts` + `T998` 横向红队收口）
 
-## 北极星目标
+## 1. 北极星目标
 
-交付可运行的 Agateon v1.0.0 第一个垂直原型，用真实运行证据证明四条核心主干成立（严格遵守 `SYSTEM-TECH-SPEC.md` §3.2 的 M1 诚实安全边界）：
-1. **真安全隔离**：OS 沙箱经正反向 5 项越权实测（原目录写拒绝、敏感 `$HOME` 隐藏、无网独立校验器/脚本走 `--unshare-net` 断网阻断、子进程继承、强杀零残留；M1 OpenCode 联网执行态如实标注 `net_isolated: false`）；Git Worktree 共享 `.git` 元数据防篡改；非 Git 暂存副本支持并发回写冲突检测。
-2. **托管通道授权门禁**：`Pre-Action Gate` 签发不可伪造 HMAC `ActionGrant`，SQLite 原子扣减预算、撤销即时生效，经本地 Mock 外部通道实测拦截未授权/超预算/已撤销调用（M1 不夸大为拦截联网自由 Shell 进程的任意外联）。
-3. **单 Harness 完整闭环**：以 **OpenCode** 打通 Git 与非 Git 两条真实任务闭环，支持 `SKILL.md` 来源/哈希/权限校验、按次无污染 `.agents/skills/` 注入与回写自动剥离。
-4. **诚实证据语义与可验凭证**：`OutcomeContract` 区分 `user_explicit` / `model_derived` / `unconfirmed_assumption` 三层来源；`Evidence` 必含 `executed` / `scope_covered` / `claims_proven` / `uncovered_gaps`；单测通过但漏掉 `user_explicit` 条款绝不误判为 `PASS`；导出带 SHA-256 哈希链的 `Verifiable Receipt` 并通过离线验真。
+在 G1（Prototype 1 可信核心闭环）基础上，完成 Agateon v1.0.0 的核心智能控制面编排能力：实现 6 要素 `Profile` DAG 编排与动态 `PlanRevision` 重排、空白 Harness 的 `SKILL.md` 静态扫描整改与四态生命周期、厂商中立三层本地 AUDN 记忆库，以及第二家真实 Harness（**DSH / DeepSeekHarness**）薄适配器与可选 Tier 3 异源交叉复核。
 
-## 硬红线
-- 严守 9 个一等概念与依赖倒置边界：`control/` 只依赖 `domain/` 与 `plugins/` 抽象端口；`storage/`、`isolation/`、`adapters/` 仅实现端口且三者互不导入；由 `cli/` 启动组合根完成具体实现装配。
-- 严禁在 G1 提前做 Web UI、FastAPI、多机分布式或复杂外部代理平台。
-- 严禁把 `DeterministicScriptHarness` 当成真实 OpenCode 验收证据。
-- 严禁在测试中触碰宿主机真实 `~/.ssh`、`~/.aws`、`~/.config/agateon/` 或全局 OpenCode 配置。
+## 2. 编号验收条款（Executable Contract Clauses）
 
-## 三层验收门禁（L1 / L2 / L3）
-- **L1（每轮）**：`ruff check src tests` 零告警 + 任务 `verify_cmd` 退出码 `0`。
-- **L2（阶段收口）**：`pytest -m "not real_harness"`（含全部 `unit`、`security`、`integration` 测试）+ 云端 `Agateon v1 CI` 全绿。
-- **L3（合入 `main` 前门禁）**：在真实 Linux/WSL2 环境使用真实 `opencode` 跑通 Git 与非 Git 各 1 条端到端任务，并将实测证据（含冷启动耗时、JSON 解析稳定性、凭证最小挂载验证与离线 Receipt 验真输出）写入 `.agents/current/L3-EVIDENCE.md`。
+以下每条条款均须在 `tests/` 中由对应测试以 `@pytest.mark.contract("G2-Cn")` 显式绑定，并在 `T998` 阶段通过 `python3 .agents/scripts/hygiene_check.py --strict-contracts` 100% 核验：
+
+- **G2-C1（6 要素 Profile DAG 编排与资源冲突调度）**
+  - **正向**：校验 `Profile` 6 要素完整性并将任务流蓝图展开为 `PlanRevision v1` DAG；按上游 `Artifact` 依赖拓扑排序，无写资源冲突节点标记可并行，同资源写冲突节点自动串行化。
+  - **负向/边界**：缺失 6 要素、存在环路依赖或引用不存在的节点时必须 Fail-Closed 抛出结构化异常，严禁生成畸形计划。
+- **G2-C2（动态 PlanRevision 重排与四类变更边界）**
+  - **正向**：支持在重排预算内依据上游新发现生成 `PlanRevision v2...` 动态改写下游未开始节点与输入；目标扩张严禁静默执行也不弹窗打断，自动归档为 `Follow-up Proposal`；权限/风险扩张强制暂停转 `Human Inbox`。
+  - **负向/边界**：任何尝试篡改已完成（`COMPLETED`）`WorkUnit`、突破重排预算或静默执行目标扩张的调用必须被控制面拦截。
+- **G2-C3（空白 Harness Skill 静态风险扫描整改与四态生命周期）**
+  - **正向**：实现 `Skill` 供应链元数据持久化、`SKILL.md` 静态提示词注入/危险脚本风险扫描（明确仅作风险降低措施）及四态生命周期流转（`candidate → experimental → verified → revoked`）。
+  - **负向/边界**：命中高危模式（凭证外传、越权删文件、静默装包）或处于 `revoked` 状态的 Skill 必须被拦截；含脚本 Skill 在非 `PASS` 沙箱下仍硬性阻断。
+- **G2-C4（厂商中立三层本地 AUDN 记忆库）**
+  - **正向**：在 SQLite WAL 实现三层记忆（`user_preference` / `workspace_knowledge` / `capability_index`）的透明 CRUD 与写时 AUDN（Add / Update / Delete / Noop）冲突消解，跨 Harness 共享且可检索注入。
+  - **负向/边界**：同键重复写入不产生脏重复，显式删除后彻底不可检索，所有写入经哈希链账本留痕且零用户项目目录污染。
+- **G2-C5（DSH 薄适配器与能力自探测 / CmdStream 适配）**
+  - **正向**：在 `src/agateon/adapters/dsh.py` 实现符合 `HarnessAdapter` 协议的 DSH 薄适配器，支持能力自探测、`fast/standard/deep` 分层档位映射、`SKILL.md` 无污染上下文注入与 CmdStream IR 解析（正确识别 `message.isError` 与退出信号）。
+  - **负向/边界**：本机无 `dsh` 二进制或能力缺失时诚实回报 `available=False`，严禁伪造执行成功；严禁导入 `isolation/` 或 `storage/`。
+- **G2-C6（可选 Tier 3 异源交叉复核与单 Harness 降级诚实边界）**
+  - **正向**：`AssuranceEngine` 支持 `Tier 1 + Tier 2`（单 Harness 隔离上下文），并在存在第二可用 Harness 时按高风险策略启用 `Tier 3` 异源交叉复核，结论写入 `AssuranceRecord` 与 `Verifiable Receipt`。
+  - **负向/边界**：仅具备单一 Harness 时绝不阻断交付，自动执行 `Tier 1 + Tier 2` 并在凭证中显式标注 `uncovered_gaps` 与复核独立性边界。
+- **G2-C7（六边形架构守卫、全仓卫生门禁与 CLI 组合根闭环）**
+  - **正向**：`agateon` CLI 暴露 `profile` / `skill` / `memory` / `run-flow`（含 `--json`）薄入口并由组合根装配；`ruff`、AST 依赖倒置守卫、`hygiene_check.py --strict-contracts` 与非真实 Harness 全量测试 100% 绿灯。
+  - **负向/边界**：`control/` 严禁直接导入 `storage/`、`isolation/`、`adapters/`；基础设施层三者严禁互相导入；严禁破坏 G1 已有 47 条测试。
+
+## 3. Anti-Goals（本期明确不做）
+
+- 不扩张 `docs/v1/PRODUCT-BASELINE.md` 已冻结的 9 个一等概念，不引入 Redis/Kafka/IoC 框架。
+- 不实现 M3 的 FastAPI HTTP/SSE 服务、MCP Server 或 Vue 3 Web 工作台。
+- 不实现 M4 的 macOS Seatbelt 沙箱或 Claude Code / Codex 适配器。
+- 不把 `DeterministicScriptHarness` 当作真实 OpenCode / DSH 的 L3 验收替代品。

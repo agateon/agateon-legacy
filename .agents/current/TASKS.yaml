@@ -1,159 +1,195 @@
-goal_id: G1
-branch: dev/auto-dev
+goal_id: G2
+milestone: M2
+protocol_version: "6.3"
 tasks:
   - id: T000
-    milestone: M1-Bootstrap
-    title: 初始化 G1（Prototype 1）分布式任务状态机与目标盒
-    status: DONE
-    depends_on: []
+    milestone: M2
+    title: "Goal G2 启动与 G1 整目录归档（PROTOCOL v6.3 模板 A）"
     context_files:
       - .agents/PROTOCOL.md
-      - .agents/PLAYBOOK.md
-      - docs/v1/SYSTEM-TECH-SPEC.md
-      - docs/v1/ARCHITECTURE-AND-PROTO1.md
+      - docs/v1/ROADMAP.md
     bdd_criteria:
-      - ".agents/current/ 包含 GOAL.md、TASKS.yaml、HANDOFF.md、PROGRESS.jsonl"
-      - ".agents/scripts/init.sh 基线健康检查通过"
+      - "最新 main 已合入 dev/auto-dev，G1 状态盒完整归档至 .agents/archive/G1/"
+      - "新建条款化 .agents/current/{GOAL.md,TASKS.yaml,HANDOFF.md,PROGRESS.jsonl}，lock.json 置 unlocked 且保留 fencing_token=18"
+    status: DONE
+    depends_on: []
     fail_count: 0
     review_rounds: 0
     verify_cmd: "./.agents/scripts/init.sh"
+    notes: "Template A executed cleanly; G1 archived to .agents/archive/G1/."
 
-  - id: T001
-    milestone: M1-Step1
-    title: 实现 domain 9 概念纯净模型与 plugins 五端口轻量扩展注册表
-    status: DONE
+  - id: T101
+    milestone: M2
+    title: "StoragePort 与 SQLite WAL 扩展：Profile/Skill/PlanRevision/WorkUnit/MemoryEntry 持久化"
+    context_files:
+      - docs/v1/SYSTEM-TECH-SPEC.md
+      - src/agateon/plugins/protocols.py
+      - src/agateon/storage/ledger.py
+      - src/agateon/domain/models.py
+    bdd_criteria:
+      - "StoragePort 抽象端口与 SqliteLedgerStore 补齐 profiles、skills、plan_revisions、work_units、memory_entries 的持久化读写与更新方法"
+      - "支持幂等 Schema 迁移，兼容既有 G1 数据库文件且所有写操作维持哈希链审计与 WAL 事务一致性"
+      - "AST 依赖倒置守卫与既有 47 条测试保持 100% 绿灯"
+    status: TODO
     depends_on: [T000]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "ruff check src tests && pytest -q tests/unit/test_ledger_and_gate.py tests/unit/test_architecture_boundaries.py"
+
+  - id: T102
+    milestone: M2
+    title: "6 要素 Profile 校验、DAG 展开与资源冲突调度器（绑定 G2-C1）"
     context_files:
       - docs/v1/PRODUCT-BASELINE.md
       - docs/v1/SYSTEM-TECH-SPEC.md
-      - docs/v1/ARCHITECTURE-AND-PROTO1.md
-      - .agents/PLAYBOOK.md
+      - src/agateon/domain/models.py
+      - src/agateon/plugins/protocols.py
     bdd_criteria:
-      - "src/agateon/domain/ 定义 9 个一等概念与条款来源、四态裁决、Evidence 四字段等不可变值对象，且零 I/O 导入（AST 守卫测试）"
-      - "src/agateon/plugins/ 定义 HarnessAdapter、SandboxBackend、WorkspaceIsolator、Verifier、StoragePort 五类 Protocol 及支持 entry_points 的 ExtensionRegistry"
-      - "单测覆盖模型校验、序列化往返与插件注册/查找/冲突处理/启停生命周期"
+      - "新增 src/agateon/control/profile.py：严格校验 Profile 6 要素，将任务流蓝图展开为 PlanRevision v1 与有序 WorkUnit DAG"
+      - "无写资源冲突节点按批次标记可并行，同资源写冲突节点自动串行化；环路依赖或缺失要素 Fail-Closed 拒绝"
+      - "新增单测标记 @pytest.mark.contract('G2-C1') 覆盖正向与环路/缺失要素负向场景"
+    status: TODO
+    depends_on: [T101]
     fail_count: 0
     review_rounds: 0
-    verify_cmd: "ruff check src tests && pytest tests/unit -v"
+    verify_cmd: "ruff check src tests && pytest -q tests/unit/test_profile_dag.py tests/unit/test_architecture_boundaries.py"
 
-  - id: T002
-    milestone: M1-Step1
-    title: 实现 Linux/WSL2 OS 沙箱封装与正反向 5 项运行时越权探针套件
-    status: DONE
-    depends_on: [T001]
+  - id: T103
+    milestone: M2
+    title: "动态 PlanRevision 重排引擎与四类变更边界（绑定 G2-C2）"
     context_files:
+      - docs/v1/PRODUCT-BASELINE.md
       - docs/v1/SYSTEM-TECH-SPEC.md
-      - docs/v1/ARCHITECTURE-AND-PROTO1.md
-      - .agents/PLAYBOOK.md
+      - src/agateon/control/profile.py
+      - src/agateon/control/flow.py
     bdd_criteria:
-      - "src/agateon/isolation/sandbox.py 支持 Linux bwrap 优先、无 bwrap 时自动回退 unshare --user --map-root-user --mount 命名空间封装，默认隐藏宿主机 $HOME 并支持最小凭证路径挂载"
-      - "src/agateon/isolation/probe.py 实现正向对照 + 5 项反向越权实测（原目录写拒、敏感目录不可读、无网模式 --unshare-net 断网阻断、子进程继承、SIGKILL 零残留）"
-      - "四态判定 PASS/DEGRADED/FAIL/BLOCKED 准确并如实标注 fs_isolated 与 net_isolated，无沙箱降级时绝不假判 PASS"
-      - "tests/security/ 在真实 Linux 命名空间（bwrap 或 unshare）中实跑越权子进程，5/5 越权被内核阻断且原目录哈希零变化"
+      - "新增 src/agateon/control/planner.py：支持预算内生成 PlanRevision v2... 动态改写未开始节点与下游输入"
+      - "严格执行四类变更边界：上下文更新/预算内重排自主生效；目标扩张归档为 Follow-up Proposal；权限/风险扩张或超预算转 Human Inbox；已完成 WorkUnit 不可变"
+      - "新增单测标记 @pytest.mark.contract('G2-C2') 覆盖重排、不可变守卫与四类边界"
+    status: TODO
+    depends_on: [T102]
     fail_count: 0
     review_rounds: 0
-    verify_cmd: "ruff check src tests && pytest tests/security -m security -v"
+    verify_cmd: "ruff check src tests && pytest -q tests/unit/test_planner_revisions.py tests/unit/test_architecture_boundaries.py"
 
-  - id: T003
-    milestone: M1-Step1
-    title: 实现 GitWorktreeIsolator（.git 保护）与 StagedWorkspaceIsolator（CoW 与回写冲突检测）
-    status: DONE
-    depends_on: [T002]
+  - id: T104
+    milestone: M2
+    title: "空白 Harness Skill 静态风险扫描整改与四态生命周期管理（绑定 G2-C3）"
     context_files:
-      - docs/v1/SYSTEM-TECH-SPEC.md
-      - docs/v1/ARCHITECTURE-AND-PROTO1.md
-      - .agents/PLAYBOOK.md
+      - docs/v1/PRODUCT-BASELINE.md
+      - src/agateon/control/skills.py
+      - src/agateon/plugins/protocols.py
     bdd_criteria:
-      - "GitWorktreeIsolator 在沙箱内对主仓库 .git 元数据禁写/只读，验证通过后由控制面在沙箱外执行 diff 与受控回写"
-      - "StagedWorkspaceIsolator 优先使用 CoW（cp --reflink=auto）或安全拷贝，执行期严禁直写原目录，回写前校验原目录基准哈希并在并发修改时触发冲突中止"
-      - "失败/异常退出时隔离区改动安全丢弃，原目录 SHA-256 零变化"
-    fail_count: 0
-    review_rounds: 2
-    verify_cmd: "ruff check src tests && pytest tests/security tests/unit -v"
-
-  - id: T004
-    milestone: M1-Step2
-    title: 实现 SQLite WAL 存储账本（含 artifacts 与双收件箱）与 Pre-Action Gate 原子授权
-    status: DONE
-    depends_on: [T001]
-    context_files:
-      - docs/v1/SYSTEM-TECH-SPEC.md
-      - docs/v1/ARCHITECTURE-AND-PROTO1.md
-      - .agents/PLAYBOOK.md
-    bdd_criteria:
-      - "src/agateon/storage/ledger.py 实现 StoragePort（SQLite WAL、SHA-256 哈希链 events、artifacts、统一双收件箱 inbox_items、离线验真与单条原子 SQL 预算扣减）"
-      - "src/agateon/control/gate.py 仅通过 StoragePort 持久化，实现 HMAC-SHA256 不可伪造 ActionGrant（scope/有效期/预算/一键撤销）与三类动作判定"
-      - "通过本地 Mock 外部服务实测：预授权额度内零打扰放行，未授权/伪造令牌/超预算/并发超扣/已撤销调用 100% 物理拦截并写入 Human Inbox"
+      - "扩展 src/agateon/control/skills.py：实现 SKILL.md 静态风险扫描（凭证外传、越权删文件、静默装包等，明确声明仅作风险降低措施）与标准化整改"
+      - "实现基于 StoragePort 的四态生命周期管理（candidate -> experimental -> verified -> revoked）及撤销拦截；含脚本 Skill 在非 PASS 沙箱仍硬阻断"
+      - "新增测试标记 @pytest.mark.contract('G2-C3') 覆盖扫描拦截、四态流转与沙箱硬阻断"
+    status: TODO
+    depends_on: [T101]
     fail_count: 0
     review_rounds: 0
-    verify_cmd: "ruff check src tests && pytest tests/unit tests/security -v"
+    verify_cmd: "ruff check src tests && pytest -q tests/unit/test_adapters_and_skills.py tests/unit/test_skill_lifecycle.py"
 
-  - id: T005
-    milestone: M1-Step3
-    title: 实现 OpenCode 真实适配器、Skill 供应链元数据与无污染 .agents/skills/ 注入
-    status: DONE
-    depends_on: [T003, T004]
+  - id: T105
+    milestone: M2
+    title: "厂商中立三层本地 AUDN 记忆库（绑定 G2-C4）"
     context_files:
+      - docs/v1/PRODUCT-BASELINE.md
       - docs/v1/SYSTEM-TECH-SPEC.md
-      - docs/v1/ARCHITECTURE-AND-PROTO1.md
-      - .agents/PLAYBOOK.md
+      - src/agateon/plugins/protocols.py
     bdd_criteria:
-      - "src/agateon/adapters/opencode.py 实现能力探测（二进制、版本、--format json）、最小凭证挂载与 CmdStream 事件解析"
-      - "src/agateon/adapters/script_harness.py 仅作控制面自动化测试桩并显式标注不可替代真实 Harness 验收"
-      - "src/agateon/control/skills.py 实现 SKILL.md 来源/版本/SHA-256/权限校验、按次无污染注入隔离区 .agents/skills/，并在回写原目录前自动剥离零残留"
+      - "新增 src/agateon/control/memory.py：实现 user_preference / workspace_knowledge / capability_index 三层记忆的透明查询、更新、删除与写时 AUDN 冲突消解"
+      - "同键重复写入幂等/更新不留脏重复，删除后不可检索，所有写入经哈希链账本留痕且零项目目录污染"
+      - "新增单测标记 @pytest.mark.contract('G2-C4') 覆盖 AUDN 四动作与跨 Harness 共享检索"
+    status: TODO
+    depends_on: [T101]
     fail_count: 0
     review_rounds: 0
-    verify_cmd: "ruff check src tests && pytest -m 'not real_harness' -v"
+    verify_cmd: "ruff check src tests && pytest -q tests/unit/test_memory_audn.py tests/unit/test_architecture_boundaries.py"
 
-  - id: T006
-    milestone: M1-Step4
-    title: 实现三层来源 OutcomeContract 与 4 字段证据缺口分级验证引擎
-    status: DONE
-    depends_on: [T004, T005]
+  - id: T106
+    milestone: M2
+    title: "DSH（DeepSeekHarness）薄适配器与 CmdStream IR 适配（绑定 G2-C5）"
     context_files:
+      - docs/v1/PRODUCT-BASELINE.md
       - docs/v1/SYSTEM-TECH-SPEC.md
-      - docs/v1/ARCHITECTURE-AND-PROTO1.md
-      - .agents/PLAYBOOK.md
+      - src/agateon/adapters/opencode.py
+      - src/agateon/adapters/cmdstream.py
     bdd_criteria:
-      - "src/agateon/control/contract.py 区分 user_explicit/model_derived/unconfirmed_assumption，仅人类显式介入可产生带 parent_hash 的新版本"
-      - "src/agateon/control/assurance.py 强制校验 Evidence 4 字段；构造单测通过但漏掉 1 条 user_explicit 条款时绝不误判为 PASS，Tier 2 聚焦 uncovered_gaps 并保留高风险条款抽查"
-      - "单测覆盖缺口阻断、高风险假设前置确认与 Goal 终态裁决"
+      - "新增 src/agateon/adapters/dsh.py 实现 HarnessAdapter 协议：支持 dsh 可执行探测与能力矩阵、fast/standard/deep 档位路由与无污染 Skill 上下文装配"
+      - "正确解析 DSH CmdStream 事件流（优先读取 message.isError 与退出信号），无 dsh 二进制时诚实回报 available=False"
+      - "新增测试标记 @pytest.mark.contract('G2-C5') 覆盖探测、档位路由、CmdStream 解析与缺失二进制降级"
+    status: TODO
+    depends_on: [T000]
     fail_count: 0
     review_rounds: 0
-    verify_cmd: "ruff check src tests && pytest tests/unit -v"
+    verify_cmd: "ruff check src tests && pytest -q tests/unit/test_dsh_adapter.py tests/unit/test_architecture_boundaries.py"
 
-  - id: T007
-    milestone: M1-Step4
-    title: 实现 CLI 组合根装配、AST 依赖守卫、Verifiable Receipt 离线验真与端到端集成测试
-    status: DONE
-    depends_on: [T006]
+  - id: T107
+    milestone: M2
+    title: "可选 Tier 3 异源交叉复核与单 Harness 降级诚实边界（绑定 G2-C6）"
     context_files:
-      - docs/v1/SYSTEM-TECH-SPEC.md
-      - docs/v1/ARCHITECTURE-AND-PROTO1.md
-      - .agents/PLAYBOOK.md
+      - docs/v1/PRODUCT-BASELINE.md
+      - src/agateon/control/assurance.py
+      - src/agateon/control/flow.py
     bdd_criteria:
-      - "src/agateon/cli/ 实现组合根装配与 agateon probe、agateon verify-receipt、agateon run-proto（均支持 --json）"
-      - "VerifiableReceipt 导出并登记为 kind=receipt 的 Artifact，离线验真能检测任何哈希链篡改"
-      - "tests/unit/ 包含全仓 AST 依赖倒置守卫测试：校验 control/ 零导入 storage/isolation/adapters，且 storage/isolation/adapters 三者互不导入"
-      - "tests/integration/ 使用控制面自动化测试桩跑通 Git 与非 Git 两条完整闭环（隔离→注入→执行→分级验证→剥离回写→Receipt 验真）"
+      - "扩展 src/agateon/control/assurance.py 与 flow.py：支持高风险场景在存在第二可用 Harness 时执行 Tier 3 异源交叉复核"
+      - "仅具备单一 Harness 时绝不阻断交付，自动执行 Tier 1 + Tier 2 并在 AssuranceRecord 与 Verifiable Receipt 中显式标注 uncovered_gaps 与复核边界"
+      - "新增测试标记 @pytest.mark.contract('G2-C6') 覆盖双 Harness Tier 3 与单 Harness 诚实降级"
+    status: TODO
+    depends_on: [T103, T106]
     fail_count: 0
     review_rounds: 0
-    verify_cmd: "ruff check src tests && pytest -m 'not real_harness' -v"
+    verify_cmd: "ruff check src tests && pytest -q tests/unit/test_contract_and_assurance.py tests/unit/test_tier3_assurance.py"
+
+  - id: T108
+    milestone: M2
+    title: "CLI 组合根接入与 M2 全链路集成闭环（绑定 G2-C7）"
+    context_files:
+      - src/agateon/cli/composition.py
+      - src/agateon/cli/main.py
+      - tests/integration/test_proto1_end_to_end.py
+    bdd_criteria:
+      - "在 cli/composition.py 注册 DSH 适配器及 M2 控制面服务，cli/main.py 暴露 profile / skill / memory / run-flow（含 --json）薄入口"
+      - "新增 M2 端到端集成测试标记 @pytest.mark.contract('G2-C7')：串联 Profile DAG -> PlanRevision 重排 -> Skill 生命周期 -> AUDN 记忆 -> Tier 3/Tier 2 验收 -> Verifiable Receipt 离线验真"
+      - "全量 ruff + hygiene_check.py --strict-contracts + pytest -m 'not real_harness' 100% 通过"
+    status: TODO
+    depends_on: [T104, T105, T107]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "ruff check src tests && python3 .agents/scripts/hygiene_check.py --strict-contracts && pytest -q -m 'not real_harness' --durations=5"
+
+  - id: T998
+    milestone: M2
+    title: "横向红队审计与全仓异常/孤儿文档处置（PROTOCOL v6.3 L2 门禁）"
+    context_files:
+      - .agents/PROTOCOL.md
+      - .agents/current/GOAL.md
+      - .agents/scripts/hygiene_check.py
+      - README.md
+      - README.zh-CN.md
+      - docs/v1/ROADMAP.md
+    bdd_criteria:
+      - "基于 git diff main...HEAD 做安全与契约语义红队审计，排查 Fail-Closed、降级、并发、脏工作区、越权与不可变性漏洞并当轮修补回归"
+      - "运行 python3 .agents/scripts/hygiene_check.py --strict-contracts 确认 7/7 条款 100% 映射、0 断链、0 陈旧口径"
+      - "处置 hygiene_check.py 报出的孤儿/未引用 Markdown 文档（如 .agents/skills/README.md、web/README.md 等：纳入索引、归档至 docs/archive/ 或删除），并同步更新 README* 与 docs/v1/ROADMAP.md 勾选 M2"
+    status: TODO
+    depends_on: [T108]
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "ruff check src tests && python3 .agents/scripts/hygiene_check.py --strict-contracts && pytest -q -m 'not real_harness' --durations=5"
 
   - id: T999
-    milestone: M1-L3-Gate
-    node_requirement: local_opencode  # 仅限已安装真实 opencode 的本地 Linux/WSL2 节点认领；云端无 opencode 节点遇到仅剩 T999 时应 SKIP
-    title: L3 真实 Linux/WSL2 + 真实 OpenCode 端到端实测验收与证据落盘
-    status: DONE
-    depends_on: [T007]
+    milestone: M2
+    title: "L3 真实环境端到端验收（真实 OpenCode / DSH 闭环实测与证据落盘）"
+    node_requirement: local_opencode
     context_files:
       - .agents/current/GOAL.md
-      - docs/v1/SYSTEM-TECH-SPEC.md
-      - docs/v1/ARCHITECTURE-AND-PROTO1.md
+      - tests/integration/test_real_opencode_l3.py
     bdd_criteria:
-      - "在真实 Linux/WSL2 环境运行真实 opencode 完成 Git 与非 Git 各 1 条完整任务"
-      - "记录冷启动耗时、JSON Schema 一次通过率、凭证最小挂载核验与离线 Verifiable Receipt 验真输出至 .agents/current/L3-EVIDENCE.md"
-      - "全量 L1/L2/L3 测试与云端 CI 全绿，准备进入 releasing 合流阶段"
+      - "在真实 Linux/WSL2 OS 沙箱下用真实 OpenCode（及本机可用时加测 DSH）跑通 M2 Profile DAG + Skill + Memory + 验收闭环"
+      - "离线 VerifiableReceipt 验真通过，完整命令与输出证据落盘 .agents/current/L3-EVIDENCE.md"
+    status: TODO
+    depends_on: [T998]
     fail_count: 0
     review_rounds: 0
-    verify_cmd: "ruff check src tests && pytest -m 'not real_harness' -v && pytest -m real_harness -v && test -s .agents/current/L3-EVIDENCE.md"
+    verify_cmd: "pytest -m real_harness -v"

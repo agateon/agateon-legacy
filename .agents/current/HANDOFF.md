@@ -1,10 +1,9 @@
-# G1 Handoff Snapshot
+# HANDOFF — Goal G2（M2）
 
-- **Goal**: `G1`（Agateon v1.0.0 Prototype 1 — Linux/WSL2 + OpenCode 可信核心闭环）— **COMPLETED**
-- **Branch**: `dev/auto-dev`（已通过 `feat/release-g1` 自动 PR 合入 `main` @ `2be7122a`）
-- **Last Action**:
-  - 槽位 `Agateon_ghs_05`（epoch 18）完成 G1 两阶段收口与全局软停机：
-    - `T000`–`T007` + `T999` 全部 `DONE`，真实 Linux `unshare` + 真实 `opencode 1.19.6` 双闭环实测证据已落盘 `.agents/current/L3-EVIDENCE.md`；
-    - 释放分支 `feat/release-g1`（`53cb0b60`）经 `Auto PR & Merge` 自动创建 PR 并合入 `main`（合入提交 `2be7122a`），`main` 分支 `Agateon v1 CI` 已确认 `completed / success`；
-    - 已将 `.agents/lock.json` 置为 `status: "completed"`（保留 `fencing_token: 18`），所有异构槽位下次唤醒将零克隆自动 `SKIP`。
-- **Next Entry Point**: Goal G1 已全部达成并合入 `main`。等待创始人启动下一期 Goal（G2）时按 `.agents/PROTOCOL.md` 模板 A 整目录归档 `.agents/current/` 至 `.agents/archive/G1/` 并重启。
+- **当前状态**：Goal G2 已按 `.agents/PROTOCOL.md`（v6.3）模板 A 启动完成；G1 状态盒已整目录归档至 `.agents/archive/G1/`；`main`（含 G1 深度安全加固与 PROTOCOL v6.3 门禁）已合入 `dev/auto-dev`。
+- **锁状态**：`.agents/lock.json` 已置为 `status: "unlocked"`，延续 `fencing_token: 18`（未归零）。
+- **基线验证**：`./.agents/scripts/init.sh` 全绿（`ruff` 通过、`hygiene_check.py` 0 断链 0 陈旧口径、`47 passed`）。
+- **下一轮唯一切入点**：认领 `T101`（`StoragePort` 与 SQLite WAL 扩展：`profiles`、`skills`、`plan_revisions`、`work_units`、`memory_entries` 持久化接口与幂等迁移），按 BDD/TDD 推进。
+- **v6.3 关键提醒**：
+  - `T102`–`T108` 每个任务均须为对应条款添加 `@pytest.mark.contract("G2-Cn")` 标记测试，供 `T998` 阶段 `hygiene_check.py --strict-contracts` 机械验收；
+  - 严守六边形依赖倒置：`control/` 仅导入 `domain/` 与 `plugins/`，绝不直接导入 `storage/`、`isolation/`、`adapters/`。
