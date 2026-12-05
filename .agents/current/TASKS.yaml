@@ -91,7 +91,7 @@ tasks:
   - id: T005
     milestone: M1-Step3
     title: 实现 OpenCode 真实适配器、Skill 供应链元数据与无污染 .agents/skills/ 注入
-    status: IN_REVIEW
+    status: DONE
     depends_on: [T003, T004]
     context_files:
       - docs/v1/SYSTEM-TECH-SPEC.md
