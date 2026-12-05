@@ -1,6 +1,0 @@
-# BDD-6 evidence — P8 产出声明 bump_type 意图 ⇒ check-gate.py P8 exit 2
-# ⚠ AGATE_ROOT=$REPO/agate（= 本工作树协议根）已导出：被测对象是**本工作树**的 check-gate.py +
-$ cd /tmp/opencode/tag0051-p6/work/bdd67 && AGATE_ROOT=/home/kity/oclab/agateon/agate python3 /home/kity/oclab/agateon/agate/scripts/check-gate.py P8 t6
-GATE P8: 脚本化检查通过。仍需主 Agent：① 从 P2 gate_commands 逐包读取发布检查命令 ② 重跑 P5 gate ③ 用 git log 对照 CHANGELOG 无遗漏
-EXIT: 2
-# 判定：exit 2。

@@ -1,3 +1,0 @@
-=== venv package check after --skip-python --skip-pillow ===
-pyyaml installed: 6.0.3
-Pillow NOT installed (skipped as expected)

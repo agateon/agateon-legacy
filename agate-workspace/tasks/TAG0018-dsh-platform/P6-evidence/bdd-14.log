@@ -1,3 +1,0 @@
-BDD-14 PASS: DSH 条目引用 SETUP.md「步骤 2-DSH」为接入步骤单一真相源
-  引用行: > 接入步骤见 `SETUP.md`「步骤 2-DSH」（接入命令单一真相源，本条目只做能力差异说明）；preset/skill 模板文件在 `assets/templates/dsh/`。已实机验证（2026-08-21，DSH v0.1.0-rc.8）——新兴平台，机制可能随版本变化。
-EXIT_CODE: 0

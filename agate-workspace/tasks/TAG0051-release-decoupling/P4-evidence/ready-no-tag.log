@@ -1,7 +1,0 @@
-command: python3 -m pytest agate/tests/unit/test_tag0051_p8_gate.py -q
-exit_code: 0
-git_head: d4e32f4fbcefe7ef7d4910f7a770928c99588f1c
-timestamp: 2026-10-11T11:26:47+08:00
-expected_red: []
-duration_seconds: 1
-failed_tests: []

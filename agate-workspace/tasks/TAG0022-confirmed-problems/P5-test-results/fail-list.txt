@@ -1,3 +1,0 @@
-no failures
-
-（P5 复验轮 r2：位置 1 外部 basetemp 1213 passed / 0 failed；位置 2 仓库内 basetemp 1213 passed / 0 failed；BDD-2/4/9/10 全 PASS）

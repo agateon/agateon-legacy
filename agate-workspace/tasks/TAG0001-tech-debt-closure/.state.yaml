@@ -1,9 +1,0 @@
-task_id: TAG0001
-phase: READY
-status: done
-retries:
-  P5:
-    - round: 1
-      failure_mode: quality
-      prompt_changed: true
-      adjustment: add_navigation

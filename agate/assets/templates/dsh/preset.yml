@@ -1,3 +1,0 @@
-name: Agateon 编排者
-description: Agateon 编排 Agent（P0-P8 全流程管理，派发 subagent 执行，gate 硬边界验证）。
-order: 1
