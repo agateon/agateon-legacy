@@ -20,8 +20,8 @@ tasks:
 
   - id: T001
     milestone: M1-Step1
-    title: 实现 domain 9 概念纯净模型与 plugins 四缝轻量扩展注册表
-    status: TODO
+    title: 实现 domain 9 概念纯净模型与 plugins 五端口轻量扩展注册表
+    status: IN_REVIEW
     depends_on: [T000]
     context_files:
       - docs/v1/PRODUCT-BASELINE.md

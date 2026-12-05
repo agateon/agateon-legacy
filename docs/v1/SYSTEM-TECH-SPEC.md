@@ -1,6 +1,6 @@
 # Agateon v1.0.0 系统需求规格与总体技术方案
 
-> **文档编号**：`AGATEON-V1-SPEC`  
+> **文档编号**：`AGATEON-V1-SPEC`（**状态：已冻结，进入 Prototype 1 工程实施**）  
 > **上游产品基线**：`docs/v1/PRODUCT-BASELINE.md`（固定 9 个一等核心概念，不扩张概念、不引入重型外部中间件）  
 > **适用读者**：项目负责人及所有协同研发节点（人类开发者、Gemini、OpenCode、DSH、Claude Code、Codex）  
 > **维护纪律**：本文件是 `v1.0.0` 的单一权威系统技术规范。每次修订均须通盘评估跨章节联动并整体改顺，严禁叠加补丁段落或保留历史修订痕迹。
@@ -103,7 +103,7 @@ flowchart TB
 | **FR-04 未知领域创造模式与 `Skill` 供应链** | §3.1, §3.3 | 缺失领域能力时自动调研前沿实践与社区 `SKILL.md`/`agency-agents`；强制记录来源、锁定版本与 SHA-256、声明权限与四态生命周期（`candidate→experimental→verified→revoked`）；静态扫描仅作风险降低措施，执行期靠最小权限沙箱兜底；按次无污染注入（Claude `--add-dir`、Codex/OpenCode 隔离区 `.agents/skills/`），回写前 100% 剥离。 |
 | **FR-05 三形态工作区隔离与受控回写** | §5.1–5.2 | Git 仓走 `GitWorktreeIsolator`（沙箱内主仓 `.git` 只读/禁写）；中小型非 Git 目录走 `StagedWorkspaceIsolator`（CoW 暂存副本 + 回写前基准哈希并发冲突检测 + 支持回滚）；超大型不可拷贝目录走 `ReadOnlyOutputIsolator`（原目录只读 + 独立输出沙箱 + `Plan Manifest` 校验落盘）。 |
 | **FR-06 OS 沙箱运行时探针与降级红线** | §5.1–5.2 | 启动期执行正向对照 + 5 项反向越权实测（写原目录拒、敏感 `$HOME` 隐藏、默认断网、孙进程继承、SIGKILL 零残留），判定 `PASS / DEGRADED / FAIL / BLOCKED`；无 OS 沙箱时严禁假称已隔离，高风险任务与含脚本第三方 Skill 硬性阻断。 |
-| **FR-07 `Pre-Action Gate` 与不可伪造原子授权** | §5.2, §6.1 | 区分预授权有界操作（零打扰放行）、超预期操作与未授权高风险外部写操作；控制面签发 HMAC-SHA256 不可伪造 `ActionGrant`（scope/有效期/预算/一键撤销），SQLite 原子扣减预算，未授权外部写动作在模型之外物理拦截转 `Human Inbox`。 |
+| **FR-07 `Pre-Action Gate` 与不可伪造原子授权** | §5.2, §6.1 | 区分预授权有界操作（零打扰放行）、超预期操作与未授权高风险外部写操作；控制面签发 HMAC-SHA256 不可伪造 `ActionGrant`（scope/有效期/预算/一键撤销），SQLite 原子扣减预算，对**经控制面注册/托管的外部动作通道**在模型之外物理拦截转 `Human Inbox`（M1 不承诺拦截联网自由 Shell 进程的任意外联，详见 §3.2）。 |
 | **FR-08 四类变更边界与注意力保护** | §6.1–6.2 | 上下文更新与预算内计划调整全自主生效；目标扩张**严禁静默执行也不弹窗打断**，自动归档为 `Follow-up Proposal` 附于交付凭证；权限/风险扩张强制转 `Human Inbox`；支持 CmdStream 实时轨迹与存活/空转灯、`followup`、`steer_now` 与 Kill Switch。 |
 | **FR-09 效果导向分级验证与终态验收** | §4.2 | 单 Harness 完整可用，异源复核为可选增强；`Tier 1` 确定性校验输出 4 字段 `Evidence`（`executed / scope_covered / claims_proven / uncovered_gaps`）；`Tier 2` 单 Harness 隔离上下文复核聚焦 `uncovered_gaps` + 高风险条款与关键证据抽查；`Tier 3` 异源交叉复核按需启用；全绿前强制回归 `OutcomeContract` 做 Goal 级终态验收。 |
 | **FR-10 厂商中立三层本地记忆** | §3.4 | 本地 SQLite 存储用户偏好/情景、项目工作区知识、已验证能力索引三层记忆，写时执行 AUDN 冲突消解，跨 Harness 共享且用户完全透明可查、可编辑、可删除。 |
@@ -182,9 +182,9 @@ sequenceDiagram
 flowchart LR
     START["Runner 启动 / 环境变更"] --> POS["正向对照测试<br/>(沙箱内写隔离目录成功 + 宿主机探针可读 + 脚本有效)"]
     POS -->|"任一失败"| FAIL["FAIL (探针环境异常，禁止假判通过)"]
-    POS -->|"全部通过"| ESC["5 项反向越权实测<br/>1. 写原工作区被内核拒绝<br/>2. $HOME 敏感目录不可见<br/>3. 默认断网外联阻断<br/>4. 孙进程继承全部约束<br/>5. SIGKILL 强杀零残留"]
-    ESC -->|"5/5 真实拦截"| PASS["PASS (强沙箱就绪)"]
-    ESC -->|"部分维度缺失"| DEG["DEGRADED (降级模式：如实标注缺失维度)"]
+    POS -->|"全部通过"| ESC["5 项反向越权实测<br/>1. 写原工作区被内核拒绝<br/>2. $HOME 敏感目录不可见<br/>3. 断网模式外联阻断 (独立校验器/无网脚本)<br/>4. 孙进程继承全部约束<br/>5. SIGKILL 强杀零残留"]
+    ESC -->|"5/5 真实拦截 (无网执行器)"| PASS["PASS (全维度强沙箱就绪)"]
+    ESC -->|"部分维度缺失 (如 M1 OpenCode 联网态 net_isolated=false)"| DEG["DEGRADED (如实标注 fs_isolated / net_isolated)"]
     ESC -->|"越权被突破"| FAIL
     DEG -->|"高风险任务 / 含脚本第三方 Skill"| BLK["BLOCKED (硬性禁止自动执行)"]
 ```
