@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
-  "status": "locked",
-  "owner": "Agateon_ghs_45",
-  "task_id": "T198",
+  "status": "unlocked",
+  "owner": "",
+  "task_id": "",
   "fencing_token": 29,
-  "acquired_at": "2026-12-05T14:20:35Z",
-  "heartbeat_at": "2026-12-05T14:20:35Z",
-  "expire_at": "2026-12-05T15:05:35Z"
+  "acquired_at": "",
+  "heartbeat_at": "",
+  "expire_at": ""
 }

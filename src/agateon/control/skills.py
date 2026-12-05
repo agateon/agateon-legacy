@@ -584,6 +584,12 @@ class SkillLifecycleManager:
         cleaned_id = skill_id.strip()
         if not cleaned_id:
             raise SkillLifecycleError("skill_id must not be empty")
+        existing = self._storage.get_skill(cleaned_id)
+        if existing is not None:
+            raise SkillLifecycleError(
+                f"Skill {cleaned_id!r} already exists in state {existing.lifecycle_state.value}; "
+                "re-registration is forbidden (register under a new skill_id)"
+            )
         if not source_uri.strip():
             raise SkillSupplyChainError(f"Skill {cleaned_id} missing source_uri")
 

@@ -1,7 +1,7 @@
 goal_id: G2
 milestone: M2
 protocol_version: "6.4"
-last_gate_sha: ""
+last_gate_sha: "21f3cc08"
 tasks:
   - id: T000
     milestone: M2
@@ -154,7 +154,7 @@ tasks:
       - "基于 git diff main...HEAD 审计 Phase 1（T101-T105）安全与契约逻辑洞（Fail-Closed、不可变 WorkUnit、AUDN 幂等、沙箱阻断），发现 P0/P1 当轮修复并补回归测试"
       - "运行 python3 .agents/scripts/hygiene_check.py --strict-contracts --phase P1 确认 G2-C1..G2-C4 100% 映射"
       - "将本轮通过后的 HEAD 提交哈希写入 TASKS.yaml 顶层 last_gate_sha；严禁合入 main"
-    status: TODO
+    status: IN_REVIEW
     depends_on: [T103, T104, T105]
     fail_count: 0
     review_rounds: 0

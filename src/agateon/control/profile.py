@@ -22,12 +22,12 @@ Strict hexagonal boundary:
 
 from __future__ import annotations
 
+import posixpath
 import uuid
 from collections import deque
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from pathlib import PurePosixPath
 from typing import Any
 
 from agateon.domain.models import PlanRevision, Profile, WorkUnit, WorkUnitStatus
@@ -65,7 +65,12 @@ def _normalize_resource(raw: str) -> str:
     cleaned = raw.strip().replace("\\", "/")
     if not cleaned:
         return ""
-    return PurePosixPath(cleaned).as_posix().strip("/")
+    normalized = posixpath.normpath(cleaned).strip("/")
+    if normalized in {"", "."}:
+        return ""
+    if normalized == ".." or normalized.startswith("../"):
+        raise ProfileValidationError(f"Write resource escapes workspace: {raw!r}")
+    return normalized
 
 
 def _resources_conflict(res_a: str, res_b: str) -> bool:

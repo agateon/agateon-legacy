@@ -312,8 +312,20 @@ class DynamicPlanner:
         unit_by_node = _extract_node_status_map(units)
         existing_nodes = _parse_existing_nodes(current_revision)
 
+        if change.kind == ChangeBoundaryKind.CONTEXT_UPDATE and (
+            change.add_nodes or change.remove_node_ids
+        ):
+            raise ReplanError(
+                "CONTEXT_UPDATE cannot add or remove nodes; use PLAN_ADJUSTMENT instead"
+            )
+
+        remove_set = set(change.remove_node_ids)
         # Enforce COMPLETED WorkUnit immutability BEFORE budget or mutation.
         for patch in change.node_patches:
+            if patch.node_id in remove_set:
+                raise ReplanError(
+                    f"Cannot both remove and patch node '{patch.node_id}' in the same change"
+                )
             if patch.node_id not in existing_nodes:
                 raise ReplanError(f"Cannot patch unknown node '{patch.node_id}'")
             existing_unit = unit_by_node.get(patch.node_id)
@@ -421,6 +433,12 @@ class DynamicPlanner:
             raise ReplanError("Replan cannot remove all nodes from PlanRevision")
 
         validated = _validate_and_enrich_nodes(list(updated_nodes.values()))
+        for node in validated:
+            prev_unit = unit_by_node.get(node.node_id)
+            if prev_unit is not None and prev_unit.status == WorkUnitStatus.COMPLETED:
+                orig = existing_nodes[node.node_id]
+                if set(node.depends_on) != set(orig.depends_on):
+                    raise ImmutableWorkUnitError(node.node_id)
         topo_order, batches, serialized_conflicts = schedule_dag_batches(validated)
         by_id = {n.node_id: n for n in validated}
 
