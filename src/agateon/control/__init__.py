@@ -23,6 +23,18 @@ from agateon.control.gate import (
     GateDecision,
     PreActionGate,
 )
+from agateon.control.profile import (
+    REQUIRED_PROFILE_ELEMENTS,
+    VALID_TIERS,
+    ExpandedPlan,
+    PlanCycleError,
+    PlanNodeSpec,
+    ProfileEngine,
+    ProfileValidationError,
+    ScheduledBatch,
+    schedule_dag_batches,
+    validate_profile,
+)
 from agateon.control.skills import (
     SKILL_INJECTION_ROOT,
     SkillInjectionManifest,
@@ -34,19 +46,27 @@ from agateon.control.skills import (
 )
 
 __all__ = [
+    "REQUIRED_PROFILE_ELEMENTS",
     "SKILL_INJECTION_ROOT",
+    "VALID_TIERS",
     "ActionCategory",
     "ActionProposal",
     "AssuranceEngine",
     "ContractManager",
     "ContractMutationDeniedError",
+    "ExpandedPlan",
     "GateDecision",
     "GoalAssuranceReport",
+    "PlanCycleError",
+    "PlanNodeSpec",
     "PreActionGate",
+    "ProfileEngine",
+    "ProfileValidationError",
     "PrototypeFlowRunner",
     "PrototypeRunResult",
     "ReceiptVerificationResult",
     "SandboxEnforcementError",
+    "ScheduledBatch",
     "SkillInjectionManifest",
     "SkillProvisioner",
     "SkillSupplyChainError",
@@ -54,6 +74,8 @@ __all__ = [
     "compute_contract_hash",
     "compute_skill_sha256",
     "parse_skill_frontmatter",
+    "schedule_dag_batches",
+    "validate_profile",
     "verify_receipt_offline",
     "verify_skill_package",
 ]
