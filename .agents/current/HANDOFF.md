@@ -1,19 +1,20 @@
 # HANDOFF — Goal G2 (M2)
 
-- **Last Updated**: `2026-12-05T13:53:40Z`
-- **Last Slot / Epoch**: `Agateon_ghs_45` / `epoch=26` (`REVIEW` of `T104`)
+- **Last Updated**: `2026-12-05T14:06:00Z`
+- **Last Slot / Epoch**: `Agateon_ghs_25` / `epoch=27` (`IMPLEMENT` of `T105`)
 - **Integration Branch**: `dev/auto-dev`
 
 ## Latest Completed Work
-- **T104 REVIEWED → `DONE`**（空白 Harness Skill 静态风险扫描整改与四态生命周期管理，绑定 `G2-C3`，评审提交 `7b07c48a`）：
-  - Verified strict `write_scope` (`src/agateon/control/skills.py`, `tests/unit/test_skill_lifecycle.py`) and hexagonal boundaries (zero imports from `storage/`, `isolation/`, `adapters/`).
-  - Verified `scan_skill_content`, `remediate_skill_markdown`, `STATIC_SCAN_DISCLAIMER` (explicit risk-reduction-only framing), Fail-Closed blocking of credential exfiltration / destructive deletion / silent package install / prompt injection (including `extra_scripts`), `SkillLifecycleManager(ControlPlaneStoragePort)` 4-state transitions (`candidate -> experimental -> verified -> revoked`) with no resurrection after `revoked` and hash-chain audit events, and hard-blocking of script-bearing skills under non-`PASS` sandbox statuses.
-  - Verified GitHub Actions cloud CI Run #62 on `7b07c48a` (`dev/auto-dev`) `completed/success`; re-ran `ruff check src tests` (clean), `pytest -q tests/unit/test_adapters_and_skills.py tests/unit/test_skill_lifecycle.py` (`9 passed`), and `init.sh` (`75 passed, 1 deselected`, `hygiene_check.py` `3/7` clauses mapped).
+- **T105 IMPLEMENTED → `IN_REVIEW`**（厂商中立三层本地 AUDN 记忆库，绑定 `G2-C4`）：
+  - Added `src/agateon/control/memory.py` (`MemoryManager`, `MemoryAction`, `MemoryWriteProposal`, `MemoryAudnResult`, `MemoryContextBundle`, `MemoryValidationError`, `compute_memory_entry_id`) and exported symbols in `src/agateon/control/__init__.py`.
+  - Depends exclusively on `agateon.domain.models` and `agateon.plugins.protocols.ControlPlaneStoragePort` (strict hexagonal boundary).
+  - Implements transparent CRUD and write-time AUDN (`ADD` / `UPDATE` / `DELETE` / `NOOP`) conflict resolution across `user_preference`, `workspace_knowledge`, and `capability_index`, deterministic canonical IDs preventing dirty duplicates, legacy duplicate cleanup, SHA-256 hash-chain ledger events (`memory_added` / `memory_updated` / `memory_deleted` / `memory_audn_noop`), and vendor-neutral cross-Harness `build_harness_context_bundle` with zero user-project pollution.
+  - Added 3 `@pytest.mark.contract("G2-C4")` tests in `tests/unit/test_memory_audn.py`.
 
 ## Current Goal G2 Progress
 - **DONE**: `T000`, `T101`, `T102`, `T103`, `T104`
-- **IN_REVIEW**: None
-- **TODO (Next Ready)**: `T105` (厂商中立三层本地 AUDN 记忆库，绑定 `G2-C4`), followed by `T198` (Phase 1 中段增量红队检查点).
+- **IN_REVIEW**: `T105`
+- **TODO (Ready after T105 review)**: `T198` (Phase 1 中段增量红队检查点，核验 `G2-C1..G2-C4` 并锁定 `last_gate_sha`).
 
 ## Next Entry Point
-- Claim **`T105`** in **`IMPLEMENT`** mode via `python3 .agents/scripts/proto.py next --json` to implement `src/agateon/control/memory.py`, export in `src/agateon/control/__init__.py`, and add `@pytest.mark.contract("G2-C4")` tests in `tests/unit/test_memory_audn.py`.
+- Claim **`T105`** in **`REVIEW`** mode via `python3 .agents/scripts/proto.py next --json` for cross-round independent review and CI verification.

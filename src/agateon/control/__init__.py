@@ -23,6 +23,15 @@ from agateon.control.gate import (
     GateDecision,
     PreActionGate,
 )
+from agateon.control.memory import (
+    MemoryAction,
+    MemoryAudnResult,
+    MemoryContextBundle,
+    MemoryManager,
+    MemoryValidationError,
+    MemoryWriteProposal,
+    compute_memory_entry_id,
+)
 from agateon.control.planner import (
     ChangeBoundaryKind,
     DynamicPlanner,
@@ -69,6 +78,12 @@ __all__ = [
     "GateDecision",
     "GoalAssuranceReport",
     "ImmutableWorkUnitError",
+    "MemoryAction",
+    "MemoryAudnResult",
+    "MemoryContextBundle",
+    "MemoryManager",
+    "MemoryValidationError",
+    "MemoryWriteProposal",
     "NodePatch",
     "PlanChangeRequest",
     "PlanCycleError",
@@ -88,6 +103,7 @@ __all__ = [
     "SkillSupplyChainError",
     "Tier2ReviewPlan",
     "compute_contract_hash",
+    "compute_memory_entry_id",
     "compute_skill_sha256",
     "parse_skill_frontmatter",
     "schedule_dag_batches",
