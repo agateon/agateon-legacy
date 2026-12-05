@@ -412,6 +412,7 @@ def cmd_lock(
     task_id: str | None,
     capabilities: set[str],
     now: datetime | None = None,
+    write_commit_msg: Path | None = None,
 ) -> int:
     cfg = load_config(repo_root)["protocol"]
     now_utc = (now or datetime.now(UTC)).astimezone(UTC)
@@ -454,6 +455,11 @@ def cmd_lock(
     }
     lock_path = repo_root / ".agents/lock.json"
     lock_path.write_text(json.dumps(lock_payload, indent=2) + "\n", encoding="utf-8")
+    if write_commit_msg is not None:
+        write_commit_msg.parent.mkdir(parents=True, exist_ok=True)
+        mode_tag = str(plan.get("mode", "CLAIM")).lower()
+        msg = f"chore: lock {owner} claim {target_id} {mode_tag} epoch {lock_payload['fencing_token']}\n"
+        write_commit_msg.write_text(msg, encoding="utf-8")
     print(
         f"[proto] Locked {target_id} for {owner} "
         f"(epoch {lock_payload['fencing_token']}, until {lock_payload['expire_at']})."
@@ -461,23 +467,30 @@ def cmd_lock(
     return 0
 
 
-def cmd_unlock(repo_root: Path) -> int:
+def cmd_unlock(repo_root: Path, *, write_commit_msg: Path | None = None) -> int:
     lock_path = repo_root / ".agents/lock.json"
     if not lock_path.is_file():
         print("[proto] FAIL: Missing .agents/lock.json")
         return 1
     lock = json.loads(lock_path.read_text(encoding="utf-8"))
+    prev_task = str(lock.get("task_id", "")).strip() or "lease"
+    token = int(lock.get("fencing_token", 0))
     unlocked = {
         "schema_version": 2,
         "status": "unlocked",
         "owner": "",
         "task_id": "",
-        "fencing_token": int(lock.get("fencing_token", 0)),
+        "fencing_token": token,
         "acquired_at": "",
         "heartbeat_at": "",
         "expire_at": "",
     }
     lock_path.write_text(json.dumps(unlocked, indent=2) + "\n", encoding="utf-8")
+    if write_commit_msg is not None:
+        write_commit_msg.parent.mkdir(parents=True, exist_ok=True)
+        write_commit_msg.write_text(
+            f"chore: unlock {prev_task} epoch {token}\n", encoding="utf-8"
+        )
     print(f"[proto] Unlocked (preserved fencing_token={unlocked['fencing_token']}).")
     return 0
 
@@ -778,8 +791,18 @@ def main(argv: list[str] | None = None) -> int:
     p_lock.add_argument("--owner", required=True, help="Slot owner ID")
     p_lock.add_argument("--task-id", default=None, help="Explicit task ID (defaults to next)")
     p_lock.add_argument("--capabilities", default="", help="Comma-separated local capabilities")
+    p_lock.add_argument(
+        "--write-commit-msg",
+        default=None,
+        help="Optional path to write a plain-text, shell-safe commit message for `git commit -F`",
+    )
 
-    sub.add_parser("unlock", help="Release lease while preserving fencing_token")
+    p_unlock = sub.add_parser("unlock", help="Release lease while preserving fencing_token")
+    p_unlock.add_argument(
+        "--write-commit-msg",
+        default=None,
+        help="Optional path to write a plain-text, shell-safe commit message for `git commit -F`",
+    )
 
     p_check = sub.add_parser("check", help="Blocking invariant validation of .agents/ state files")
     p_check.add_argument(
@@ -813,10 +836,14 @@ def main(argv: list[str] | None = None) -> int:
             owner=args.owner,
             task_id=args.task_id,
             capabilities=_parse_capabilities(args.capabilities),
+            write_commit_msg=Path(args.write_commit_msg) if args.write_commit_msg else None,
         )
 
     if args.cmd == "unlock":
-        return cmd_unlock(repo_root)
+        return cmd_unlock(
+            repo_root,
+            write_commit_msg=Path(args.write_commit_msg) if args.write_commit_msg else None,
+        )
 
     if args.cmd == "check":
         errs = check_invariants(repo_root, strict_lock=args.strict_lock)

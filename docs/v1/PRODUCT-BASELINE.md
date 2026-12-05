@@ -1,241 +1,208 @@
-# Agateon v1.0.0 产品与架构完整蓝图（Draft v9 · 产品设计定稿候选版）
+# Agateon v1.0.0 产品与架构完整蓝图（Draft v10 · 系统校准冻结版）
 
-> **文档状态**：产品设计最终校准版（Draft v9 — 在 Draft v8 基础上完成安全隔离边界、分级验证口径、Skill 生命周期与安全边界、竞品与开放域能力承诺、以及 `OutcomeContract` 条款来源五项定点校准；不扩张概念、不新增子系统、不展开编码与开发排期）  
-> **核心定位**：**在 Harness 之上的开放域、目标驱动、可验证智能控制面（Open-Domain, Goal-Driven, Verifiable Control Plane Above Harnesses）**  
-> **根本设计信条**：**人类的注意力将越来越昂贵。Agateon 的终极目标，是在严格保护人类注意力的前提下，以可信、可验证的方式把复杂目标真正做到位。**  
+> **文档状态**：产品设计系统校准冻结版（Draft v10 — 结合 2026 年底 Harness/控制面真实水位与红队审计完成整体顺通：明晰“是什么 / 为什么 / 怎么用”与日常双轨工作流、引入 `Workspace` 活项目边界与 `Fast-Path / Contract-Path` 双轨、将沙箱外 LLM Egress/Auth Proxy 纳入安全闭环、校准竞品与 `Profile` 边界、瘦身 M3 前端并保持 M2 范围不变）  
+> **核心定位**：**在 Harness 之上的本地优先、跨 Harness、开放域可验证智能控制面（Local-First, Cross-Harness, Open-Domain Verifiable Control Plane）**  
+> **根本设计信条**：**人类的注意力将越来越昂贵。Agateon 的终极目标，是在严格保护人类注意力的前提下，以极低日常摩擦和可验证的信任，把复杂目标真正做到位。**  
 > **断代口径**：彻底重建基础设施，不兼容 `v0.90.0` 的历史数据、`agate-workspace/`、`P0–P8` Markdown 协议与 `git commit` 钩子；仅吸收旧版经过实战验证的工程机制（CmdStream 存活与空转检测、四态验收裁决、幂等意图书写、哈希链账本与跨平台 Harness 适配经验）。  
 > **文档维护铁律（严禁打补丁）**：本文件是 `v1.0.0` 的单一权威设计源。每次迭代均通盘检查跨章节联动并整体重构，严禁叠加碎片补丁或保留前后矛盾条款。
 
 ---
 
-## 1. 第一性原理、三层能力边界与竞争定位
+## 1. Agateon 是什么、目的何在、用户怎么用
 
-### 1.1 第一性原理：用「可验证信任」保护人类注意力
+### 1.1 第一性原理：用「可验证信任 + 极低日常摩擦」保护人类注意力
 
-AI 时代，算力与执行力越来越便宜，**人类稀缺而昂贵的注意力才是真正的瓶颈**。人们不敢把复杂任务放心交给 Agent、不得不频繁盯过程和看 Diff，根本原因在于系统缺乏可验证的边界：
-- 怕它执行期间绕过授权破坏原始文件或触发不可逆外部操作；
-- 怕它卡死、逻辑空转、静默扩大任务范围或擅自编造验收标准；
-- 怕它“子任务全绿但总目标没满足”，让人事后收拾残局。
+2026 年底，AI 编码与工具调用的“生成能力”已经严重过剩，真正的瓶颈全面转移到了**人类注意力与交付验收**：
+- 人们不敢放心放手，是因为底层 Agent 执行期缺少硬隔离（可能破坏原文件、读取 `~/.ssh` 等敏感凭证、或通过外联触发不可逆外部副作用）；
+- 人们被迫花数倍时间审阅产物，是因为 Agent 擅长“静态看起来合理、实际没跑通”或“子任务全绿但总目标有缺口”；
+- 同时，如果控制面把每一次随手微调都包装成重型审批与多轮冷启动仪式，系统本身反而会成为新的注意力消耗源。
 
-**Agateon 的核心存在价值**：通过“执行期真隔离 + 可追溯的目标契约 + 效果导向分级验证 + 客观防空转 + 极简例外介入 + 精炼可读的证据型交付凭证”，把“靠人盯着才放心”变成**“人可以放心走开，只看经过验证的结果”**。
+**Agateon v1 的核心存在价值**：做一层架在任意底层 Harness 之上的**本地零信任治理与可验证交付控制面**——**没凑齐客观验收证据绝不打扰人，日常小活零仪式快跑，复杂与高风险目标强契约闭环**，让人真正做到“放心走开，只看经过验证的结果”。
 
-### 1.2 清晰划界：Agateon 核心价值 vs. 行业基础能力 vs. Harness 原生能力
+### 1.2 用户怎么用：三条核心日常工作流
 
-为了避免把行业标配当卖点、也避免重复造轮子，Agateon 严格区分以下三层能力：
+Agateon 不强迫用户改变工作习惯，围绕持久化 **`Workspace`（活项目容器）** 提供三条低摩擦使用路径：
+
+1. **日常高频微调（`Fast-Path` 零调用税快轨）**  
+   用户在 CLI（`agateon run ...`）或单页焦点面板对着已绑定的 `Workspace` 下达低风险单步指令（如“修一下这个单测”“把这批发票按月份重命名归类”）。控制面 **0 次额外 LLM 冷启动**，直接获取 `Workspace` 写互斥锁 → 拉起隔离区与 OS 沙箱驱动底层 Harness → 跑 Tier 1 确定性校验 → 通过即按策略自动回写（或置 `auto_writeback: false` 留隔离区只出 Diff 与回执供一键签收）。
+2. **复杂 / 跨步骤 / 开放域目标（`Contract-Path` 强契约闭环）**  
+   用户下达复杂目标（如“重构模块并补齐安全测试”“调研竞品并产出带引文核查的报告”）。控制面合并意图对齐与初始规划（前置控制面调用 ≤ 1 次），固化带三层条款来源的 `OutcomeContract`（仅高风险 `unconfirmed_assumption` 才问 1 个带默认项的问题），按 `Profile` 展开 `PlanRevision` DAG 并无污染挂载 `Skill`，在 OS 沙箱 + 沙箱外 Egress/Auth Proxy 中推进；运行中用户可随时 `followup` / `steer_now`（控制面确定性落账并原地升版契约）或合盖休眠后凭底层会话 ID 断点续跑；完结时强制通过分级验证与 Goal 级终验，交付精炼可读的 `Verifiable Receipt`。
+3. **被上游 IM / 个人助手调用（受控履约后端）**  
+   OpenClaw 或其他上游 Agent 通过 MCP / REST 提交目标，遇到高风险假设或外部不可逆写动作时，控制面通过带 `correlation_id` 的双向 Webhook 回调把 1 句话证据卡片送到用户手机/IM，用户点一下即可放行或否决，无需切回桌面工作台。
+
+### 1.3 清晰划界：核心护城河 vs. 支撑层 vs. 行业标配
+
+为了避免把底层厂商已经商品化的能力当卖点，Agateon 严格区分以下三层：
 
 | 能力分层 | 具体内容 | Agateon 的定位与策略 |
 | --- | --- | --- |
-| **1. Harness 原生能力**（底层引擎提供，优先驱动） | 代码读写与工具调用、Git `--worktree` / `/batch`、Subagents / `Agent Teams`、OS 级本地沙箱参数（如 Codex `read-only`/`workspace-write`）、原生结构化 JSON 输出、原生 `SKILL.md` / `AGENTS.md` / MCP 加载 | **不重写、不包装成自有卖点**；通过能力矩阵探测直接驱动底层 Harness 原生能力来完成执行 |
-| **2. 行业基础能力**（2026 年末生态标配，必须好用但非护城河） | 遵循 AAIF 开源标准的 `SKILL.md` 资产格式、基础手机端远程查看/审批、基础事件推送与 Webhook、常规容器/OS 沙箱运行时 | **全面兼容开放标准并做好基础体验**，绝不另起炉灶发明封闭格式，也不拿它当核心差异化宣传 |
-| **3. Agateon 核心价值**（真正不可替代的控制面层） | ① **总 Goal 可验证交付**（区分条款来源的不可变 `OutcomeContract` + 效果导向分级验证 + 证据型交付凭证）；② **`Profile` 驱动任务流与空白 Harness 的 `Skill` 调研/整改/无污染装配**；③ **厂商中立的本地跨任务记忆与能力沉淀**；④ **极低人工监督成本**（默认自主 + 四类变更边界 + CmdStream 客观防空转 + 物理前置闸门） | **全部工程投入与架构打磨的核心焦距** |
+| **1. 底层 Harness 原生能力**（优先驱动，绝不重写） | 代码读写与工具调用、Git `--worktree`、Subagents / `Agent Teams`、原生结构化 JSON 输出、原生 `SKILL.md` / `AGENTS.md` / MCP 加载与会话续传（`--resume` / `--session`） | **视为无状态可热替换的算力 Worker**；启动期做能力探测并优先驱动原生能力，不造轮子也不绑死单厂商 |
+| **2. 轻量支撑层**（必须好用、兼容开放标准，但不当噱头） | 遵循 AAIF 标准的 `SKILL.md` 无污染装配、控制面 `Profile` 治理剧本、厂商中立本地三层记忆、单页焦点工作台与低噪 Webhook | **克制实用、兼容开放标准**：服务于“只订 1 家空白 Harness 即可开箱武装”与跨 Harness 资产可携带，绝不堆砌重型审批与前端花活 |
+| **3. Agateon 核心护城河**（真正不可替代的控制面价值） | ① **可运行证据驱动的 `OutcomeContract` + 分级验证 + `Verifiable Receipt`**（直击 AI 交付审查瓶颈）；② **本地零信任执行网关**（工作区分离 + OS 沙箱 5 项正反向实测探针 + 沙箱外 LLM Egress/Auth Proxy 凭证零进沙箱 + `Pre-Action Gate`）；③ **脱离纯 Git 仓的本地开放域持久化作业面**（一等 `Workspace` 并发写锁 + `Fast-Path / Contract-Path` 双轨 + `events.seq` 确定性干预闭环 + 崩溃/休眠恢复） | **全部架构打磨与工程投入的第一焦距** |
 
-### 1.3 客观校准主流竞品的真实能力与边界
+### 1.4 客观校准主流竞品的真实能力与分层关系（2026 年底水位）
 
-| 产品 | 真实强项（客观校准） | 与 Agateon 的核心差异 | Agateon 与其关系 |
+| 产品 / 范式 | 真实强项（客观校准） | 与 Agateon 的核心差异 | Agateon 与其关系 |
 | --- | --- | --- | --- |
-| **Claude Code / OpenAI Codex** | 顶级单厂商执行底座；具备强代码/工具执行、原生 Worktree/Cloud 容器、OS 沙箱、Subagents/`Agent Teams`、`SKILL.md`/MCP 与单次 Review | 强厂商绑定；主战场是单会话与 Git/PR 开发；`Agent Teams` 尚无队友会话恢复且成本线性放大；缺少非 Git 开放域受控回写、跨厂商本地记忆与面向空白环境的 Profile 任务流沉淀 | **底层执行引擎（驱动与放大，绝不竞争）**。只订阅 1 家空白 Harness 即可用满 Agateon 核心能力 |
-| **OpenClaw Gateway** | 成熟的个人常驻助手与多端设备网关（WebSocket 协议、多渠道/移动节点、ClawHub Skills、Docker/Podman/SSH/OpenShell 沙箱与审批机制） | 核心心智模型是“常驻通道 + 会话 + 工具网关”，强于多渠道接入与个人随身触发，而非“不可变 Goal 契约 + Profile 驱动任务流 + 效果导向分级验证交付控制面” | 边界清晰；不争 IM 渠道接入，必要时可作为其下游受控履约后端 |
-| **Paperclip AI** | 开源 MIT 的跨 Harness 多 Agent 编排平台（支持 Claude Code / Codex / OpenCode / OpenClaw），已具备目标/组织层级、预算控制、治理审批、心跳与审计能力 | 核心范式是“公司/部门/岗位组织架构式多 Agent 运营”，面向偏团队与长驻岗位治理；Agateon 聚焦**零组织配置负担的个人/小团队开放域任务流**、空白 Harness 能力自举与极低人工打扰的可验证交付 | 范式不同；Agateon 不做组织架构与岗位管理台 |
-| **Conductor / Vibe Kanban** | 面向编码场景的并行 Git Worktree 管理与 PR Diff 审阅面板（Conductor 已于 2026 年 11 月被 Meta 收购） | 强绑定 Git 代码开发与人工看 Diff/PR 流程 | 不进入纯代码 Diff 看板红海 |
+| **Claude Code / OpenAI Codex / DSH / OpenCode** | 顶级底层执行引擎；具备强工具执行、原生 Worktree、后台子代理、文件式记忆（如 Claude Dreaming）与 `dsh --profile` 运行时插件叠层 | 强厂商绑定或偏单会话/编码视角；静态 Review 多不跑运行态验证；本地默认沙箱仍存在读 `~/.ssh` 或共享守护进程绕过缺口 | **底层执行引擎（驱动与放大，绝不竞争）**。只订阅 1 家空白 Harness 即可用满 Agateon 核心能力 |
+| **DeepSeek Super-agent / Anthropic Claude Tag** | 多渠道常驻前厅调度层（Router–Worker 双层并发、Thread 订阅直通、群聊异步协作） | 核心是“24×7 常驻前厅接单派活”，代价是读缓存 Token 成倍放大且面临群聊不可信输入与权限裸奔风险；Agateon **不做 24×7 常驻群聊 LLM Router，也不默认开启后台投机执行** | **上下层互补**：Agateon 专注确定性治理与可验证交付，未来可作其下游受控履约后端 |
+| **Anthropic Managed Agents / Cloudflare Durable Agents** | 云端三分离基础设施（Append-only Session Log + Stateless Harness + Disposable Sandbox，凭证锁在沙箱外 Proxy Vault） | 托管云原生或单厂商强绑定，无法直接安全操作用户本地私密文件与多 Harness 订阅 | **吸收其架构精髓（日志/执行分离、凭证不进沙箱）**，落地为本地优先、跨 Harness 形态 |
+| **OpenClaw Gateway / Paperclip AI** | OpenClaw 强在个人多渠道随身触发；Paperclip 强在公司组织架构式多 Agent 编排与预算熔断 | OpenClaw 偏高权限通道网关（安全面大）；Paperclip 偏拟人公司岗位管理台且将验收重担留给人类；Agateon 拒绝 20-Agent 拟人工厂与重型组织配置 | 边界清晰；通过双向 Webhook/MCP 协同而非竞争 |
+| **Cursor Cloud Agents / Conductor** | 云端 VM 并行编码与 Git Worktree 审阅面板（Conductor 已于 2026 年 11 月被 Meta 收购退场） | 强绑定 Git 仓库与无状态云端环境，难以覆盖本地私密资产与开放域工作流 | 不进入纯代码 Diff 看板红海 |
 
-### 1.4 开放域能力的诚实边界（不承诺“万能魔法”）
+### 1.5 开放域能力的诚实边界与明确不做什么
 
-Agateon 坚持**不做封闭的任务类型枚举**，面向软件工程、深度研究、文档/多模态创作、本地大批量文件整理、桌面软件脚本操作及外部信息采集等开放域工作。但必须给出诚实的工程前提：
-- **受限于实际工具与环境条件**：Agateon 能否真正完成某项开放域任务，严格取决于宿主机或接入环境是否具备**可调用的软件/CLI/MCP/浏览器能力**、是否获得相应 **OS 权限**、以及目标是否存在**可观测、可验证的结果状态**。
-- **缺工具绝不硬编完成**：若调研阶段发现缺少关键本地软件、接口权限或缺乏任何客观可验证手段，控制面必须如实报告能力缺口或请求用户补充环境/降级为“仅产出方案与脚本”，绝不允许模型伪造执行结果。
-
-### 1.5 目标用户与明确不做什么
-
-- **目标用户**：同时推进多项目、日常混杂“代码工程 + 开放域非代码任务”的**重度个人开发者、独立构建者及小型技术/跨职能团队**——哪怕只订阅了 **1 家空白 Harness**，也能开箱获得高自治、可验证的交付体验。
-- **明确不做什么**：不做 LLM API 代理/模型网关；不做底层 Coding Harness；不做重型代码 Diff IDE；不做 IM 聊天通道聚合器；不做公司组织架构/预算 ERP。
+- **开放域诚实边界**：Agateon 不做封闭任务类型枚举，覆盖软件工程、深度研究、文档/多模态创作、本地大批量文件整理与外部信息采集。但严格受限于宿主机实际具备的 **CLI/MCP/软件能力、OS 权限与可观测验证手段**；调研发现缺工具或无可验证手段时，必须如实报告缺口或降级为“仅产出方案与脚本”，绝不伪造完成。
+- **目标用户**：同时推进多项目、日常混杂“代码工程 + 开放域非代码任务”的**重度个人开发者、独立构建者及小型技术/跨职能团队**。
+- **明确不做什么**：不做 LLM API 代理/模型网关；不做底层 Coding Harness；不做 24×7 常驻群聊 LLM Router 与无授权后台投机执行；不做重型代码 Diff IDE 或多视图瀑布看板；不做拟人化公司组织 ERP。
 
 ---
 
 ## 2. Harness-First 架构：原生能力驱动与职责边界
 
-**核心原则**：Agateon 不要求用户额外配置裸 LLM API Key。**底层 Harness 负责“智能推理、工具执行与原生运行时能力”，Agateon 控制面负责“确定性治理、任务流编排、Skill 生命周期管理、安全隔离编排、分级验证与审计”。**
+**核心原则**：Agateon 不要求用户额外配置裸 LLM API Key。**底层 Harness 负责“智能推理、工具执行与原生运行时能力”，Agateon 控制面负责“确定性治理、双轨任务流编排、Skill 无污染装配、零信任安全隔离编排、分级验证与审计”。**
 
 ### 2.1 职责切分矩阵
 
 | 维度 | 底层 Harness 负责（优先驱动原生能力） | Agateon 控制面确定性负责（绝不交给模型自由发挥） |
 | --- | --- | --- |
-| **意图与目标契约** | 结合记忆与只读上下文，协助把大白话整理为结构化草案，显式区分用户明确要求、推导项与待确认假设 | 锁定不可变 `OutcomeContract` 与各条款来源标签；高风险待确认假设强制交人确认；依据 `Profile` 展开任务流并执行 4 类变更边界 |
-| **Skill 装备与执行** | 加载无污染注入的 `SKILL.md` 装备，在受限沙箱内调用自身工具完成任务 | 执行 Skill 调研、整改与风险扫描；强制锁定版本/哈希与声明权限；按次无污染注入并在验收后管理生命周期 |
-| **隔离与权限执行** | 按控制面指令启用自身原生 Worktree 与 OS 沙箱参数（若支持） | 区分“工作区分离”与“OS/容器安全边界”，编排完整隔离环境（见第 5 章）；在模型之外物理拦截外部不可逆动作（`Pre-Action Gate`）；验收后执行带 `realpath` 路径锁的受控回写 |
-| **过程观测与存活** | 输出原生 CLI 事件流 / 日志 / 退出码 | 通过薄适配器接入 CmdStream IR，实时判定活跃/长耗时/卡死/逻辑空转；维护急停（Kill Switch）与进程组清理 |
-| **分级验证与交付** | 在 Tier 2/3 中以全新只读上下文（Fresh Context + Read-Only）担任复核者，输出 P0–P3 缺陷 | 运行 Tier 1 确定性校验；按“风险 × 证据质量 × 成本”决策验证强度；组装最小复核证据包；执行四态裁决与 Goal 终态验收 |
-| **记忆与审计** | 提出记忆增量/更新候选（AUDN） | SQLite WAL 持久化三层记忆与冲突消解；逐行写入 SHA-256 哈希链审计账本并生成 `Verifiable Receipt` |
+| **意图与目标契约** | `Contract-Path` 下协助将大白话整理为结构化草案，显式区分用户明确要求、推导项与待确认假设 | 维护 `Workspace` 写互斥锁与双轨路由；锁定版本化 `OutcomeContract` 与条款来源；高风险待确认假设交人确认；执行 4 类变更边界 |
+| **Skill 装备与执行** | 加载无污染注入的 `SKILL.md` 装备，在受限沙箱内调用工具完成任务 | 执行 Skill 调研、整改与风险扫描；锁定版本/SHA-256 与声明权限；按次无污染注入并在验收后剥离 |
+| **隔离与权限执行** | 按控制面指令启用原生 Worktree 与 OS 沙箱参数（若支持） | 编排“工作区分离 + OS/容器沙箱 + 沙箱外 LLM Egress/Auth Proxy”；模型之外物理拦截外部不可逆动作（`Pre-Action Gate`）；带 `realpath` 路径锁与并发冲突检测的受控回写 |
+| **过程观测、干预与恢复** | 输出原生 CLI 事件流 / 日志 / 退出码，提供原生 `session_id` 续跑能力 | 经 CmdStream IR 实时判定活跃/卡死/重复空转；以单调 `events.seq` + `idempotency_key` 确定性处理 `followup`/`steer_now`/急停并返回状态回执；记录 `harness_session_id` 支撑休眠/断网续跑 |
+| **分级验证与交付** | 在 Tier 2/3 中以全新只读上下文（Fresh Context + Read-Only）担任复核者，输出 P0–P3 缺陷 | 运行 Tier 1 确定性校验与运行态证据采集；按“风险 × 证据质量 × 成本”决策验证强度；执行四态裁决、P0/P1 停止规则与 Goal 终态验收 |
+| **记忆与审计** | 提出记忆增量/更新候选（AUDN） | SQLite WAL 持久化三层可控记忆（用户透明可查改删）；记录防误损事件账本并生成精炼 `Verifiable Receipt` |
 
 ### 2.2 Harness-First 工程落地纪律
 
-1. **粗粒度调用原则**：所有确定性控制面逻辑（状态流转、依赖调度、路径锁、Tier 1 机械校验、CmdStream 心跳、哈希链落库、收件箱投递）均由控制面本地代码毫秒级完成；绝不为琐碎状态机步骤拉起 Harness 子进程。
-2. **分层档位路由**：适配器声明可用档位（`fast` / `standard` / `deep`）；意图整理、简单重排、Skill 裁剪与记忆 AUDN 优先走 `fast` 档位控延迟与成本，核心执行与终态复核按风险走 `standard` / `deep`。
-3. **原生结构化契约 + 薄适配器屏蔽怪癖**：优先使用原生结构化输出（如 `codex exec --json --output-schema`、`claude -p --output-format json`、`opencode run --format json`）配合 Schema 校验；已知平台差异（如 Codex 退出码不可靠、`--skip-git-repo-check`、DSH 预发布期接口变动）统一收敛在薄适配器层，启动时做能力探测（Capability Probing）。
-4. **可选 `BrainProvider` 逃生口**：默认 100% `HarnessBrainProvider`（零额外 API Key）；仅当高级用户主动配置本地/轻量模型接口追求更低控制面延迟时作为可选加速，绝非前提。
+1. **粗粒度调用与调用税红线**：所有确定性控制面逻辑（状态流转、Workspace 锁、依赖调度、路径锁、Tier 1 机械校验、CmdStream 心跳、事件落库与干预回执）均由控制面本地代码毫秒级完成。`Fast-Path` 额外控制面 LLM 调用必须为 **0 次**；`Contract-Path` 合并意图对齐与初始计划，前置控制面 LLM 调用 **≤ 1 次**，严禁靠低频 LLM 轮询盯梢（拒绝语义 Watchdog 噪音与调用税）。
+2. **分层档位路由（防假旋钮铁律）**：适配器声明可用档位（`fast` / `standard` / `deep`），所有在 `Profile` 或适配器中声明的路由与治理旋钮必须被控制面真实消费并配行为级测试，严禁留存“声明但零消费”的空旋钮。
+3. **原生结构化契约 + 薄适配器屏蔽怪癖**：优先使用原生结构化输出配合 Schema 校验；已知平台差异统一收敛在薄适配器层，启动时执行能力自探测（Capability Probing）。
+4. **可选 `BrainProvider` 逃生口**：默认 100% `HarnessBrainProvider`（零额外 API Key）；仅当高级用户主动配置轻量模型接口追求更低控制面延迟时作为可选加速，绝非前提。
 
 ---
 
-## 3. 核心概念：`Profile` ≠ `Skill`、Skill 安全生命周期与三层记忆
+## 3. 核心概念：`Workspace`、`Profile` ≠ `Skill`、Skill 安全与三层记忆
 
-### 3.1 清晰划界：`Profile`、`Skill` 与控制面元协议
+### 3.1 清晰划界：`Profile`、`Skill`、DSH `--profile` 与控制面元协议
 
-| 概念 | 给谁用？ | 本质是什么？ | 举例 |
+| 概念 | 给谁用？ | 本质是什么？ | 区别与举例 |
 | --- | --- | --- | --- |
-| **`Profile`（任务流与治理蓝图）** | **给 Agateon 控制面用** | 面向一类目标的**端到端编排与治理剧本**：承接用户意图，展开任务流 DAG，规定每步给 Harness 装什么 Skill、采用何种隔离与验证策略、预算与红线在哪 | “软件功能迭代 Profile”“深度竞品研究 Profile”“本地发票归档整理 Profile”“Blender 参数化建模 Profile” |
-| **`Skill`（专项执行装备）** | **给底层 Harness 用**（由 Agateon 管理生命周期并无污染装配） | 遵循 AAIF 开放标准的便携能力包（`SKILL.md` + 可选 `scripts/`/`references/`/`assets/`，兼容 `agency-agents` 等社区角色），教 **Harness** *怎么做某件专业活* | `blender-python-cad`、`pdf-invoice-extractor`、整改后的 `agency-agents` 领域专家 Skill |
-| **控制面元协议（Meta-Protocol）** | **Agateon 内部私有** | 控制面调用只读 Harness 做意图整理、Profile 合成、Skill 风险检查、Tier 2/3 复核时注入的标准指令与 JSON Schema | `intent-align-v1`、`isolated-review-v1`、`skill-triage-v1` |
+| **`Profile`（治理与验收任务流剧本）** | **给 Agateon 控制面用** | 面向一类目标的**端到端编排、隔离与验证剧本**：承接 `Contract-Path` 意图、展开 `PlanRevision` DAG、规定每步挂载的 `Skill`、隔离策略、分级验证项与预算红线 | 与 DeepSeek Harness 的运行时插件启动叠层 `dsh --profile`（`web`/`headless`/`sdk`）**完全不同**；例如“软件功能迭代 Profile”“深度竞品研究 Profile” |
+| **`Skill`（专项执行装备）** | **给底层 Harness 用**（由 Agateon 无污染装配） | 遵循 AAIF 开放标准的便携能力包（`SKILL.md` + 可选 `scripts/`/`references/`/`assets/`），教 **Harness** *怎么做某件专业活* | `blender-python-cad`、`pdf-invoice-extractor`、整改后的 `agency-agents` 领域专家 Skill |
+| **控制面元协议（Meta-Protocol）** | **Agateon 内部私有** | 控制面调用只读 Harness 做意图/计划对齐、Skill 风险体检、Tier 2/3 复核时注入的标准指令与 JSON Schema | `intent-align-v1`、`isolated-review-v1`、`skill-triage-v1` |
 
-### 3.2 `Profile` 的六要素结构（承接意图并直接驱动任务流）
+### 3.2 `Profile` 的六要素结构（`Contract-Path` 驱动，`Fast-Path` 零负担绕过）
 
-对普通用户默认隐藏技术细节；内部严格由 6 个要素构成：
-1. **意图与终态契约模板**：指导将用户大白话整理为带条款来源标注的 `OutcomeContract`；
-2. **任务流拓扑蓝图（Task Flow Blueprint）**：定义默认阶段流转、串并行关系与上下游 `Artifact` 传递边，直接驱动初始 `PlanRevision` 生成；
-3. **阶段 Skill 装备清单**：声明各阶段需给底层 Harness 挂载哪些 `Skill`（本地已有直接装，缺失则触发检索整改）；
-4. **原生能力驱动与安全隔离策略**：声明驱动哪些 Harness 原生能力及对应的 OS 沙箱/控制面隔离与 `Pre-Action Gate` 策略；
+对普通用户默认隐藏技术细节；在 `Contract-Path` 下由 6 要素构成，而 `Fast-Path` 直接套用极简默认策略跳过编排仪式：
+1. **意图与终态契约模板**：指导将大白话整理为带条款来源标注的 `OutcomeContract`；
+2. **任务流拓扑蓝图（Task Flow Blueprint）**：定义默认阶段流转、串并行关系与上下游 `Artifact` 传递边；
+3. **阶段 Skill 装备清单**：声明各阶段给底层 Harness 挂载的 `Skill`；
+4. **原生能力驱动与安全隔离策略**：声明隔离形态、OS 沙箱/Egress 策略与 `Pre-Action Gate` 规则；
 5. **分级验证契约**：声明 Tier 1 确定性校验项与 Tier 2/3 复核关注维度；
-6. **路由与预算策略**：推荐各阶段档位（`fast`/`standard`/`deep`）、防空转阈值与重排/重试上限。
+6. **路由与预算策略**：推荐各阶段档位（`fast`/`standard`/`deep`）、步数/超时防空转阈值与重排/重试上限。
 
 ### 3.3 空白 Harness 的 Skill 装配、安全边界与生命周期管理
 
-即使用户只装了**完全空白的 Harness**，Agateon 也能按需为其武装领域 Skill，同时坚持严格的供应链与执行安全纪律：
+即使用户只装了**完全空白的 Harness**，Agateon 也能按需为其武装领域 Skill，同时坚守严格的供应链与执行安全纪律：
+1. **完整元数据与来源锁定（Provenance & Pinning）**：强制记录来源标识（URL/Commit/时间戳）、整包 SHA-256 锁定、声明权限边界（Shell/脚本/联网/读写）与四态生命周期（`candidate` → `experimental` → `verified` → `revoked`）。
+2. **风险降低而非安全保证（扫描 + 隔离双防线）**：静态整改与风险扫描（凭证外传、越权删文件、静默装包）**仅作风险降低措施，绝不视为安全保证**；真实安全由执行期最小权限沙箱 + Egress/Auth Proxy + `Pre-Action Gate` 兜底，含脚本第三方 Skill 在非 `PASS` 沙箱下硬阻断。
+3. **无污染按次装配（Scoped Ephemeral Provisioning）**：绝不污染用户原项目仓库或全局 `~/.claude/`、`~/.codex/` 配置；按适配器能力临时挂载并在受控回写前 100% 剥离。
 
-1. **完整元数据与来源锁定（Provenance & Pinning）**  
-   任何引入或生成的第三方/自研 Skill 必须记录四项元数据，绝不裸跑未知来源指令：
-   - **来源标识（Provenance）**：原始仓库/URL、作者、Commit Hash 或检索时间戳；
-   - **锁定版本与内容哈希（Pinned Version & SHA-256）**：整包（含 `SKILL.md` 与所有 `scripts/`）内容哈希锁定，严禁运行时静默拉取远程未验版本；
-   - **声明权限边界（Declared Permissions）**：显式声明该 Skill 是否需要 Shell、是否携带可执行脚本、是否需要联网、仅读还是需写隔离工作区；
-   - **生命周期状态**：`candidate`（刚调研整改待试用）→ `experimental`（首次验收通过）→ `verified`（多次验收稳定或经用户显式确认）→ `revoked / deprecated`（发现问题或过期立即停用）。
-2. **风险降低而非安全保证：扫描 + 隔离双防线**  
-   - **静态整改与风险扫描（仅作风险降低措施）**：标准化为 `SKILL.md` 格式、结合用户记忆与当前环境裁剪冗余指令、扫描明显提示词注入与危险脚本模式（如外传凭证、越权删文件、静默装包）。**明确声明：静态扫描与模型审阅只能降低已知风险，绝不能视为安全保证！**
-   - **真实安全靠执行期最小权限隔离（Security Enforcement）**：所有第三方 Skill（尤其是 `candidate` / `experimental` 或携带 `scripts/` 的 Skill）在执行时**必须运行在最小权限沙箱内**（见第 5 章：隔离工作区 + OS/容器沙箱边界 + 默认禁外联 + 外部写操作由 `Pre-Action Gate` 物理拦截）；若 Skill 声明的权限超出当前任务授权或需要联网/高危脚本执行，必须经 `Human Inbox` 显式放行。
-3. **无污染按次装配（Scoped Ephemeral Provisioning）**  
-   **绝不污染用户原项目仓库，也不篡改全局 `~/.claude/` 或 `~/.codex/` 配置**：
-   - **Claude Code**：通过原生 `--add-dir <ephemeral_bundle_dir>` / `--plugin-dir` / `--agents` / `--append-system-prompt-file` 按次挂载；
-   - **Codex / OpenCode**：在隔离工作区/暂存副本的 `.agents/skills/`（或临时目录）挂载，受控回写原目录时自动过滤剥离；
-   - **其他 / 演进中 Harness（如 DSH）**：薄适配器按探测能力注入或优雅降级为上下文指令文件。
+### 3.4 厂商中立三层本地记忆、长程上下文装配与 9 个一等概念
 
-### 3.4 厂商中立的三层记忆与 9 个一等概念
-
-- **三层本地可控记忆**（SQLite 存储，透明可查/改/删，写时执行 AUDN 冲突消解）：① 用户偏好与情景记忆；② 项目与工作区知识（跨 Harness 自动共享）；③ 程序化能力资产库（`Profile` 蓝图与带版本/权限元数据的 `Skill` 装备）。
-- **稳定不变的 9 个一等领域概念**：`Goal`、`Profile`、`Skill`、`PlanRevision`、`WorkUnit`、`Attempt`、`Artifact`、`AssuranceRecord & Evidence`、`MemoryEntry & Runner`。
+- **三层本地可控记忆**（SQLite 存储，透明可查/改/删，写时执行 AUDN 冲突消解，跨 Harness 自动共享）：① 用户偏好与情景记忆；② 项目与工作区知识；③ 程序化能力资产库（`Profile` 与带版本/权限元数据的 `Skill`）。
+- **长程上下文装配原则（Inline 摘要 + Spill 指针）**：多 `PlanRevision` 或大体积 `Artifact` 向下游传递时，控制面仅将“当前有效条款 + 上游 `Artifact` 路径清单与精简摘要”内联进提示词，大日志与完整历史保留在隔离区只读路径供 Harness 按需读取，防止缓存失效与长提示稀释硬约束。
+- **稳定不变的 9 个一等领域概念**（辅以工程容器 `Workspace` 承载跨天活项目与并发写互斥锁、运行节点抽象 `Runner` 预留跨机扩展）：`Goal`、`Profile`、`Skill`、`PlanRevision`、`WorkUnit`、`Attempt`、`Artifact`、`AssuranceRecord & Evidence`、`MemoryEntry`。
 
 ---
 
 ## 4. 核心智能闭环：可信目标契约与效果导向分级验证
 
-### 4.1 意图消化与 `OutcomeContract` 可信度分层（防止模型擅自编造验收标准）
+### 4.1 双轨入口与 `OutcomeContract` 可信度分层
 
-在用户用大白话下达目标后，控制面将意图固化为不可变 `OutcomeContract`；为杜绝“模型自己臆造验收标准、甚至把臆测当用户原话”的失真风险，`OutcomeContract` 中的每一条验收条款与约束必须显式标注三类来源之一：
+- **`Fast-Path`（低风险单步微调）**：跳过前置 LLM 契约对齐仪式，由控制面代码确定性合成“单条 `user_explicit` 隐式 `OutcomeContract v1`（取原始指令）+ 单节点 `PlanRevision v1`”（0 次额外 LLM 调用），直接持 `Workspace` 写锁进沙箱执行 + Tier 1 校验 + 按 `auto_writeback` 策略落盘或留隔离区待一键确认。
+- **`Contract-Path`（复杂 / 高风险 / 开放域目标）**：固化版本化 `OutcomeContract`，每条验收条款必须显式标注三类来源之一，杜绝“模型自己编造验收标准”：
 
 | 条款来源分层 | 含义 | 控制面处置与权威级别 |
 | --- | --- | --- |
-| **`user_explicit`（用户明确要求）** | 直接来自用户本轮指令或用户此前显式确认过的硬偏好/红线 | **最高权威，不可静默删改或放宽**；若客观无法达成，只能产出 `NEEDS_HUMAN_DECISION` |
-| **`model_derived`（模型操作化推导）** | 控制面为把大白话落成可执行、可机械校验的具体条目而推导出的细化标准（如文件编码、结构字段、回归测试项） | 允许在低/中风险下随默认策略生效，但**在契约与交付凭证中必须明确标出为“推导条款”**，用户随时可修正，且绝不可与 `user_explicit` 冲突 |
-| **`unconfirmed_assumption`（待确认假设）** | 用户未言明、存在多解或会影响交付方向的隐含前提（如“按人民币还是美元核算”“是否覆盖已有同名文件”） | 低风险且完全可逆时，可采用默认假设先跑并在交付凭证顶部显式高亮提示；**高风险、不可逆或猜错返工代价高时，严禁模型擅自拍板，必须在启动前以 1 个带默认推荐项的聚焦问题交由用户确认** |
+| **`user_explicit`（用户明确要求）** | 直接来自用户本轮指令或用户显式确认的硬偏好/红线 | **最高权威，模型不可静默删改或放宽**；仅允许人类通过 `steer_now` 主动升版契约，客观无法达成时产出 `NEEDS_HUMAN_DECISION` |
+| **`model_derived`（模型操作化推导）** | 控制面为把大白话落成可执行、可机械校验的具体条目而推导出的细化标准 | 低/中风险下可随默认策略生效，但在契约与交付凭证中必须明确标出为“推导条款”，绝不可与 `user_explicit` 冲突 |
+| **`unconfirmed_assumption`（待确认假设）** | 用户未言明、存在多解或影响交付方向的隐含前提 | 低风险且完全可逆时可采用默认假设先跑并在交付凭证置顶高亮；**高风险、不可逆或返工代价高时严禁模型拍板，启动前以 1 个带默认推荐项的聚焦问题交人确认** |
 
-确认固化后，`Profile` 立即展开初始任务流 `PlanRevision v1` 并按资源冲突自动并行/串行调度；执行中上游新发现可在预算与四类变更边界内触发 `PlanRevision v2...` 动态改写下游输入与未开始步骤。
+### 4.2 效果导向的分级验证（直击 AI 交付审查瓶颈）
 
-### 4.2 效果导向的分级验证（单 Harness 完整可用 · 诚实界定复核独立性）
-
-核心原则：**按「任务风险 × 证据质量 × 成本」动态决定验证强度**；只订阅了 **1 家 Harness** 的用户完整可用全部核心能力，异源复核是高风险场景下的可选增强。
+核心原则：**用可运行客观证据替代人工逐行看 Diff；按「任务风险 × 证据质量 × 成本」动态决定验证强度**；单 Harness 完整可用，异源复核是高风险场景下的可选增强。
 
 | 验证层级 | 准确定义与机制 | 独立性诚实边界 | 所需条件 |
 | --- | --- | --- | --- |
-| **Tier 1：外部确定性验证**（必选基线） | 在 Worker 之外由控制面机械执行：单测/构建/Lint、Schema 与引文核查、文件/媒体/3D 元数据与渲染抽检、变更范围审计、`Dry-Run` 清单校验 | **最强客观独立性**（不依赖任何模型判断） | 零额外模型成本 |
-| **Tier 2：单 Harness 隔离上下文复核**（默认语义复核） | 控制面开启**全新无历史对话的只读上下文（Fresh Context + Read-Only）**，使用用户已有的单一 Harness，**仅投喂 `OutcomeContract`（含来源标注）+ 最终 `Artifact` + Tier 1 客观 `Evidence`**，屏蔽 Worker 过程对话与辩解，输出 P0–P3 分级问题 | **诚实边界**：隔离上下文能有效消除对话锚定与自我辩护偏差，**但不夸大为完全独立验证**——同一模型家族仍可能存在同源知识或审美盲区 | **仅需 1 家 Harness 即可运行** |
-| **Tier 3：异源模型 / 异源 Harness 交叉复核**（可选高保真增强） | 在 Tier 2 基础上，调度与执行者不同模型家族或不同 Harness 进行交叉复核 | 进一步降低同源模型盲区，但仍以 Tier 1 客观证据为锚 | 本机具备 ≥2 个可用模型/Harness（可选） |
+| **Tier 1：外部确定性验证**（必选基线） | 在 Worker 之外由控制面机械执行：单测/构建/Lint、端到端运行态抽测、Schema 与引文核查、文件/媒体元数据校验、变更范围审计、`Dry-Run` 清单校验，输出 4 字段 `Evidence`（`executed / scope_covered / claims_proven / uncovered_gaps`） | **最强客观独立性**（不依赖任何模型判断） | 零额外模型成本 |
+| **Tier 2：单 Harness 隔离上下文复核**（默认语义复核） | 控制面开启**全新无历史对话的只读上下文（Fresh Context + Read-Only）**，仅投喂 `OutcomeContract` + 最终 `Artifact` + Tier 1 客观 `Evidence` 与 `uncovered_gaps`，输出 P0–P3 分级问题 | **诚实边界**：有效消除对话锚定与自我辩护偏差，**但不夸大为完全模型独立**——同一模型家族仍可能存在同源盲区 | **仅需 1 家 Harness 即可运行** |
+| **Tier 3：异源模型 / 异源 Harness 交叉复核**（可选高保真增强） | 调度与执行者不同模型家族或不同 Harness 交叉复核；代码层强制校验 `reviewer_harness_id != worker_harness_id`（或不同模型家族），严禁同源冒充 Tier 3 | 进一步降低同源模型盲区，仍以 Tier 1 客观证据为锚 | 本机具备 ≥2 个可用模型/Harness（可选） |
 
-#### 按「任务风险 × 证据质量 × 成本」动态选档规则
-- **高证据质量 + 低风险**（如 Tier 1 自动化测试/格式/核对已能充分证明 `OutcomeContract` 逐条满足）：`Tier 1` 通过即直接交付，不浪费额外 Token 与耗时做冗余语义复核。
-- **中等证据质量或开放域主观交付 + 中风险**（如功能改造、深度报告、复杂脚本与文档）：默认 `Tier 1 + Tier 2`（单 Harness 隔离上下文复核）。
-- **低客观可测性或高风险 / 不可逆交付**：优先 `Tier 1 + Tier 3`（若具备异源条件）；若用户仅有单 Harness，则执行 `Tier 1 + Tier 2`，并在交付凭证中将低证据覆盖项与 `unconfirmed_assumption` 显式置顶供人类快速抽检，绝不因缺少第二家订阅而阻断。
-- **Goal-Level 终态集成验收**：所有 `WorkUnit` 完成后，强制回归顶层 `OutcomeContract` 逐条核对总目标是否真正达成；若局部全绿但总目标有缺口，在预算内自动触发补救 `PlanRevision`，超预算则附证据转交 `Human Inbox`。
+- **动态选档与按缺陷类别停止规则**：高证据质量 + 低风险任务过 Tier 1 即交付；中风险/开放域默认 Tier 1 + Tier 2；高风险/低客观可测性优先 Tier 1 + Tier 3（单 Harness 自动降级 Tier 1 + Tier 2 并在凭证置顶 `uncovered_gaps`）。Tier 2/3 复核中 **P0/P1 清零即放行**，P2/P3 记入 `Verifiable Receipt` 不触发返工循环。
+- **Goal-Level 终态集成验收**：所有 `WorkUnit` 完成后强制回归顶层 `OutcomeContract` 逐条核对总目标；局部全绿但总目标有缺口时，预算内自动触发补救 `PlanRevision`，超预算转 `Human Inbox`。
 
 ---
 
-## 5. 执行期安全隔离边界、事后审计与外部资源保护
+## 5. 本地零信任安全网关：隔离边界、凭证不进沙箱与外部资源保护
 
-Draft v9 做出一项至关重要的安全界定：**严格区分「工作区分离（Workspace Separation）」与「安全隔离边界（Security Isolation Boundary）」**。仅靠 `git worktree` 或暂存文件夹拷贝，只是把默认工作目录分开了，**并不能阻止具备 Shell 权限的 Agent 通过绝对路径、`cd ..` 或网络命令绕过授权去修改原始工作区或访问外部资源**。
+Agateon **严格区分「工作区分离（Workspace Separation）」与「安全隔离边界（Security Isolation Boundary）」**，并进一步吸收行业教训，确立**“凭证永不进执行沙箱”**的零信任防线。
 
-### 5.1 三层安全隔离的精确职责边界
+### 5.1 三层安全防线的精确职责边界
 
 | 隔离层级 | 真正能防什么？ | 不能防什么？ | 谁负责执行？ |
 | --- | --- | --- | --- |
-| **第一层：工作区分离**（Harness 原生 `--worktree` / 控制面 `StagedWorkspace` / 只读输入+输出沙箱） | 防止正常任务执行时的误覆盖、并发写冲突与脏文件污染；提供干净的回写基准 | **防不住**带自由 Shell 的 Agent 主动越界访问原目录或外部网络 | Git 场景优先驱动 **Harness 原生 Worktree**；非 Git 目录由 **Agateon 控制面**准备暂存副本或独立输出沙箱 |
-| **第二层：OS / 容器级安全沙箱**（Codex 原生 OS Sandbox、macOS Seatbelt / Linux Landlock-Bubblewrap / 轻量容器） | **执行期真正的安全防线**：在操作系统/内核层硬拦截对授权工作区外路径的读写（保护原始工作区不被绕过访问），并默认拦截未授权外联与敏感系统目录读取 | 不理解业务语义（无法判断一次合法 API 调用是否超出用户预算或意图） | 优先驱动 **Harness 原生 OS Sandbox**（如 Codex `workspace-write`/`read-only`）；对缺乏原生 OS 沙箱的 Harness，由 **Agateon 控制面**套用平台 OS 沙箱/容器包装器 |
-| **第三层：Agateon 控制面策略与门禁**（路径锁、工具白名单、`Pre-Action Gate`、受控回写） | 在模型之外物理拦截不可逆外部写操作（购物/发消息/外部 API 写）、校验 `realpath` 防符号链接逃逸、剥离临时 Skill 文件后事务化受控回写、并记录完整 SHA-256 变更审计 | 仅靠应用层策略无法约束脱离沙箱的任意原生 Shell 子进程 | **Agateon 控制面确定性执行** |
+| **第一层：工作区分离 + 并发写锁**（`Workspace` 互斥锁 + 原生 Worktree / `StagedWorkspace` / 只读输入+输出沙箱） | 防止多 Goal 并发踩踏同一目录、执行期误覆盖与脏文件污染；提供干净回写基准 | **防不住**带自由 Shell 的 Agent 主动越界访问原目录、读 `$HOME` 凭证或任意外联 | `Workspace` 锁由控制面持有；Git 优先驱动原生 Worktree，非 Git 由控制面提供 CoW 暂存或只读输出沙箱 |
+| **第二层：OS / 容器安全沙箱 + 沙箱外 LLM Egress/Auth Proxy** | **执行期真正的安全防线**：内核层硬拦截原目录写、隐藏 `~/.ssh`/`~/.aws` 等敏感 `$HOME` 目录、默认 `--unshare-net` 断网；通过沙箱外极简本地 Proxy **仅放行白名单 LLM API 域名并在沙箱外注入认证头**，实现“联网 Harness 依然断网隔离且凭证不进沙箱” | 不理解业务语义（无法判断一次合法外部写调用是否超出用户预算或意图） | 优先驱动原生 OS Sandbox；缺乏原生强沙箱时由控制面套用 Linux `bwrap`/`unshare`、macOS Seatbelt 或容器包装器 + 沙箱外本地 Egress/Auth Proxy |
+| **第三层：控制面策略与 `Pre-Action Gate`** | 在模型之外物理拦截经控制面托管的外部不可逆写操作；校验 `realpath` 防符号链接逃逸；剥离临时 Skill 后事务化受控回写并记录并发冲突检测 | 仅靠应用层策略无法约束脱离沙箱的任意原生 Shell 子进程 | **Agateon 控制面确定性执行** |
 
-### 5.2 四类资源的组合防线与「无 OS 沙箱降级红线」
+### 5.2 四类资源的组合防线与降级红线
 
-1. **Git 代码仓库**：`Harness 原生 Worktree`（或控制面 `GitWorktreeIsolator`）+ `OS/容器沙箱`（仅授权读写该 worktree，禁写原仓库路径）+ 验收后受控合并/产出补丁。
-2. **中小型非 Git 目录**：控制面 `StagedWorkspaceIsolator`（CoW `cp --reflink=auto` / APFS clone 暂存副本）+ `OS/容器沙箱`（原目录不可写，仅暂存副本可写）+ 事后 SHA-256 差分审计 + 剥离临时 Skill 后事务化受控回写（支持一键回滚）。
-3. **超大型 / 不可拷贝非 Git 目录**：控制面 `Read-Only Input + Dedicated Output Sandbox` + `OS/容器沙箱`（原目录 OS 级只读挂载/约束，仅输出沙箱可写）+ 产物/`Plan Manifest` 校验后由控制面确定性执行器受控落盘。
-4. **外部资源与跨应用副作用**：默认断网/受限工具白名单，仅允许检索、拟稿与 `Dry-Run` 预览；所有外部写操作封装为结构化 `ActionProposal`，由控制面在模型之外通过 **`Pre-Action Gate`** 物理拦截，经 `Human Inbox` 确认后放行。
-5. **无 OS 沙箱环境降级红线（绝不假装隔离）**：当宿主机或特定 Harness 无法启用 OS/容器级沙箱强制约束时，Agateon **严禁宣称已实现防绕过安全隔离**——必须自动收紧为仅允许无 Shell 的受限工具集，或在确实需要 Shell 写权限时显式标明“当前为无 OS 沙箱降级模式”并按风险策略由用户确认后执行。
+1. **Git 代码仓库**：`Workspace` 写锁 + Worktree（沙箱内主仓 `.git` 只读/禁写）+ OS 沙箱与 Egress/Auth Proxy + 验收后受控合并/补丁。
+2. **中小型非 Git 目录**：`Workspace` 写锁 + `StagedWorkspaceIsolator`（CoW 暂存副本）+ OS 沙箱与 Egress/Auth Proxy + 基准哈希并发冲突检测 + 剥离临时 Skill 后事务化受控回写（支持回滚）。
+3. **超大型 / 不可拷贝非 Git 目录**：`Read-Only Input + Dedicated Output Sandbox` + OS 沙箱只读挂载 + `Plan Manifest` 校验后由控制面确定性落盘。
+4. **外部资源与跨应用副作用**：默认断网/仅白名单 LLM 域名；外部写操作封装为结构化 `ActionProposal`，由控制面通过 `Pre-Action Gate` 物理拦截，经 `Human Inbox`（或带 `correlation_id` 的双向 Webhook 审批回调）确认后放行。
+5. **无 OS 沙箱或无 Egress Proxy 降级红线（绝不假装隔离）**：运行时正反向 5 项探针如实回报 `fs_isolated` 与 `net_isolated`；任一缺失时严禁宣称防绕过隔离，高风险任务与含脚本第三方 Skill 硬阻断。
 
 ### 5.3 网络与凭证安全红线
 
-- 默认仅监听 `127.0.0.1`；开启非回环监听（供手机/内网访问）时强制启用 Bearer Token / `HttpOnly` Session 鉴权；跨网段访问交由 Tailscale / Cloudflare Tunnel / Nginx 反代等标准网络层；
-- 不要求也不明文保存第三方 LLM API Key；本地配置文件严格 `0600` 权限。
+- 默认仅监听 `127.0.0.1`；开启非回环监听时强制启用 Bearer Token / `HttpOnly` Session 鉴权；跨网段访问交由 Tailscale / Cloudflare Tunnel / Nginx 反代。
+- 本地配置文件严格 `0600` 权限；外部审批回调令牌采用短时效 HMAC 签名与一次性消费。
 
 ---
 
-## 6. 注意力保护机制、低摩擦交互与零侵入基础设施
+## 6. 注意力保护机制、确定性干预闭环与零侵入基础设施
 
-### 6.1 四类变更边界（保护人类注意力的硬制度）
+### 6.1 四类变更边界（锁死模型擅自加戏，不束缚人类主动迭代）
 
 | 变更类别 | 含义与例子 | 控制面默认处置 |
 | --- | --- | --- |
-| **1. 上下文更新** | 上游产出为下游补充事实、路径、参数或新参考资料 | **全自主生效**，记入哈希链，零打扰 |
+| **1. 上下文更新** | 上游产出为下游补充事实、路径、参数或新参考资料 | **全自主生效**，记入事件账本，零打扰 |
 | **2. 计划调整** | 在既有 `OutcomeContract` 与权限边界内拆细、重排未开始步骤或定向修复 | **预算内全自主生效**，生成新 `PlanRevision` |
-| **3. 目标扩张** | 执行中顺手发现“另一个无关 bug / 值得加的新需求”，超出原 `OutcomeContract` | **严禁静默执行，也绝不弹窗打断主线！** 自动归档为「后续建议任务（Follow-up Proposal）」附在交付凭证中，由人之后决定是否新开 Goal |
-| **4. 权限 / 风险扩张** | 突破隔离边界、Skill 申请越级权限、触发不可逆外部副作用、放宽 `OutcomeContract` 或超预算 | **强制暂停转入 `Human Inbox`**，附决策级证据等待拍板 |
+| **3. 模型目标扩张** | 执行中**模型**顺手发现“无关 bug / 值得加的新需求”，超出原 `OutcomeContract` | **严禁静默执行，也绝不弹窗打断！** 自动归档为 `Follow-up Proposal` 附于交付凭证，由人之后决定是否新开 Goal |
+| **4. 权限 / 风险扩张或人类主动改向** | 突破隔离边界、Skill 越级权限、不可逆外部写、超预算，或人类主动发起 `steer_now` 修改目标 | 权限/风险扩张强制暂停转 `Human Inbox`；**人类主动 `steer_now` 允许在运行中原地升版 `OutcomeContract` 并作废未完成步骤**，无需被迫关单重开 |
 
-### 6.2 全周期低摩擦干预与「证据型交付凭证」
+### 6.2 确定性干预闭环、休眠续跑与「证据型交付凭证」
 
-- **实时透视**：继承旧版 CmdStream 机制，将底层各 Harness 原始流实时提炼为可读**执行轨迹（Breadcrumbs）**与**客观存活健康灯**（`活跃中` / `长耗时正常` / `疑似卡死或空转预警`）。
-- **随时自然干预**：运行中温和追加（`followup`）、立刻转向（`steer_now`）、一键急停与安全丢弃隔离区改动（Kill Switch）。
-- **决策级 `Human Inbox` 与 `Verifiable Receipt`（不做重型代码 Diff 壳子）**：只展示支撑快速决策的核心客观证据——逐条对照 `OutcomeContract`（含条款来源标注与待确认假设高亮）、分级验证结论与证据摘要、变更影响面与隔离/沙箱状态、以及跳转到本地目录/原生工具深度查看的入口。
+- **客观过程透视**：经 CmdStream IR 提炼可读执行轨迹（Breadcrumbs）与存活健康灯（`活跃中` / `长耗时正常` / `疑似卡死或重复空转预警`）；防偏航靠合理 `WorkUnit` 粒度、确定性超时/步数硬上限与 CmdStream 模式检测，不引入高误报的语义 Watchdog。
+- **确定性全双工干预（绝不靠模型自觉回话）**：`followup`、`steer_now`、Kill Switch 与外部事件均带 `idempotency_key` 与全局单调 `events.seq` 游标，由控制面代码在单事务内落账并立即返回确定性回执（`APPLIED` / `QUEUED_NEXT_REVISION` / `NOOP_ALREADY_TERMINAL`）；外部不可信输入严禁沿用原会话特权或修改白名单/`OutcomeContract`。
+- **崩溃与休眠韧性**：派发前先 WAL 落盘 `Attempt(PENDING)`（防重复外部副作用）；同时记录底层 Harness 原生 `harness_session_id`，区分进程硬崩溃（收敛 `UNKNOWN` 交核验/人工）与笔记本合盖/断网中断（支持安全恢复续跑）。
+- **试运行与零破坏预览**：需要“先跑看结果、暂不改原目录”时，直接将 `auto_writeback` 设为 `false`，任务在隔离区跑完后输出完整 Diff 与 `Verifiable Receipt` 供一键决定是否回写，不额外扩张策略状态。
+- **决策级 `Human Inbox` 与 `Verifiable Receipt`**：只展示支撑快速决策的核心客观证据——逐条对照 `OutcomeContract`（含来源标注与待确认假设高亮）、分级验证结论与运行态证据摘要、变更影响面与沙箱状态（`fs_isolated`/`net_isolated`）、可选 `usage`/`revision_count` 与一键签收/回滚入口。
 
-### 6.3 零侵入存储、哈希链审计与 Runner 边界
+### 6.3 零侵入存储、防误损审计账本与 Runner 边界
 
-- **零侵入目录**：统一存放于 `~/.config/agateon/` 与 `~/.local/share/agateon/`（支持 `AGATEON_HOME` 覆盖），对任何用户项目目录零隐藏文件污染。
-- **内置 SHA-256 哈希链账本**：SQLite WAL 的 `events` 表串联意图对齐、Profile 匹配/构建、Skill 来源哈希与权限记录、动态重排、隔离与回写、分级验证与人工裁决，随时导出离线可验 `Verifiable Receipt`（诚实边界：防意外损坏与防执行 Agent 静默篡改，不等价于防本机 root 的硬件 TEE）。
-- **轻量双收件箱**：复用 SQLite WAL 持久化 `Human Inbox` 与 `Agent/Runner Inbox` 及事件流。
-- **Runner 抽象（本地优先、分布式就绪）**：默认内置 `local` Runner，协议层为未来跨机节点 `agateon runner connect` 留口；DSH 坚持薄适配 + 能力自探测，主界面不绑死 DSH 插件。
-
----
-
-## 7. 产品接口与交互形态（API-First · 桌面 + 手机 PWA · 人类与上层 Agent 对等）
-
-- **API-First 统一底座**：完备 REST JSON API（`/api/v1/*` + OpenAPI 3.1）+ SSE 实时事件流，废弃后端拼装 HTML；全写操作支持 `Idempotency-Key` 幂等与结构化错误码。
-- **双通道对等**：人类使用纯 API 驱动的响应式 Web 工作台（桌面宽屏 + 手机 PWA）与一等 CLI（`agateon`）；上层 Agent 使用 HTTP + OpenAPI + SSE/Webhook、机器可读 CLI（`agateon ... --json`）与极薄封装的 `agateon mcp`。
-- **四大核心视图（手机端自动切换底部 4-Tab，顶部常驻统一意图框 Omnibar）**：
-  1. **行动流（Focus Stream）**：`🔴 等你决定（平时为空才健康）` → `🟢 自主运转中（实时轨迹 + 存活健康灯 + 一键转向/急停）` → `✅ 已验证交付（精炼可读 Verifiable Receipt + 后续建议任务）`；
-  2. **多项目任务流（Project Flows）**：按工作区聚合的串并行依赖流、`Profile` 阶段进度与 `PlanRevision` 演进；
-  3. **能力与记忆库（Profiles, Skills & Memory）**：透明查看、编辑、删改 `Profile` 蓝图、带来源/版本/权限/生命周期状态的 `Skill` 库、以及用户偏好与工作区知识记忆；
-  4. **环境与路由配置（Settings）**：本机 Harness 能力探测矩阵（原生 worktree / OS sandbox / JSON schema / skills 挂载）、无沙箱降级策略、单/多 Harness 分级验证策略、Role/Tier 路由与鉴权配置。
+- **零侵入目录**：统一存放于 `~/.config/agateon/`、`~/.local/share/agateon/` 与 `~/.cache/agateon/`（支持 `AGATEON_HOME` 覆盖），对任何用户项目目录零隐藏文件污染。
+- **SQLite WAL 单库收敛**：持久化 `Workspace` 写锁、核心实体、双收件箱（`Human Inbox` + `Agent/Runner Inbox`）与带全局单调 `seq` 及 SHA-256 哈希链的事件账本（诚实定位：本地防误损、防执行 Agent 静默篡改与原子预算账本，不等价于防本机 root 的硬件 TEE）。
+- **Runner 抽象（本地优先、分布式就绪）**：默认内置 `local` Runner，协议层为未来跨机节点留口；DSH 坚持薄适配 + 能力自探测，主界面不绑死特定 Harness。
 
 ---
 
-## 8. Draft v8 → v9 定点校准说明与产品设计冻结判断
+## 7. 产品接口与渐进式工作台（API-First · 单页焦点先行）
 
-### 8.1 本轮五项定点校准的原因与必要性
-
-| 校准项 | 本轮修改内容 | 修改原因 | 必要性（影响什么） |
-| --- | --- | --- | --- |
-| **1. 安全隔离三层划界** | 明确拆分「工作区分离（Worktree/暂存副本）」「OS/容器安全沙箱（防绕过越权访问原目录与外联）」「控制面策略与 `Pre-Action Gate`」，并增补无 OS 沙箱环境的显式降级红线 | Draft v8 把 Worktree/暂存副本直接当作防破坏边界，忽略了带 Shell 权限的 Agent 可通过绝对路径或外联轻易绕过目录分离的现实 | **直接影响安全性**：杜绝“假隔离”错觉，确保架构阶段就为 OS/容器级强约束与无沙箱降级留出正确设计 |
-| **2. Tier 2 诚实重新定义与动态选档** | 将 Tier 2 准确定义为「单 Harness 隔离上下文复核」，明确其消除对话锚定但不等同于完全模型独立；改为按「任务风险 × 证据质量 × 成本」动态决定验证强度 | Draft v8 对 Tier 2 使用“盲审打破自证闭环”的表述容易高估同源模型的独立性，且未把 Tier 1 证据质量纳入选档因子 | **直接影响产品正确性与成本**：避免虚假安全感，同时避免对已有完备确定性证据的低风险任务浪费 Token |
-| **3. Skill 供应链元数据与安全边界** | 为 Skill 增加来源、版本/SHA-256 锁定、声明权限与四态生命周期（`candidate`→`experimental`→`verified`→`revoked`）；明确安全扫描只是“风险降低措施”而非“安全保证”，真实防线靠最小权限沙箱隔离 | Draft v8 虽引入了安全体检，但缺少版本锁定与权限声明，且容易让人误以为扫一遍就能放心跑第三方脚本 | **直接影响安全性与可维护性**：守住第三方 Skill（尤其含 `scripts/` 时）的真实安全底线，防止静默漂移与供应链投毒 |
-| **4. 竞品客观校准与开放域诚实边界** | 客观校准 Paperclip（已有治理/预算/心跳/审计，差异在公司组织范式）与 OpenClaw（已有容器沙箱与审批，差异在通道网关范式）；明确划分三层能力，并明示开放域能力受实际工具/权限/可观测性约束 | Draft v8 对部分竞品已有能力的概括偏简化，且“开放域”表述容易引发“无所不能”的过度预期 | **直接影响竞争定位与用户信任**：确保立项判断建立在真实竞品水位之上，对外承诺诚实可兑现 |
-| **5. `OutcomeContract` 三层条款来源** | 在 `OutcomeContract` 内部明确区分 `user_explicit`、`model_derived`、`unconfirmed_assumption` 三类来源，高风险待确认假设必须先经人确认，严禁模型擅自升格为验收标准 | Draft v8 强调 `OutcomeContract` 不可变，但未解决“若契约本身由模型臆测生成，不可变反而会把错误标准锁死”的源头问题 | **直接影响目标契约可信度**：从源头堵住“模型自定标准”的漏洞，同时不引入任何新顶层概念 |
-
-### 8.2 产品设计冻结判断（Freeze Verdict）
-
-**结论：可以冻结产品设计，正式进入「架构定型（接口、数据 Schema、协议与沙箱落地方案）与小步实施验证」阶段。**
-
-判断依据：
-1. **核心定位与差异化已完全收束且经得起推敲**：三层能力划界清晰，既不与底层 Harness 竞争，也不与行业标配内卷，核心价值锚定在“以可验证信任保护人类注意力”的四项不可替代能力上。
-2. **概念模型克制且无冗余**：稳定在 9 个一等概念，彻底厘清 `Profile`（控制面编排蓝图）与 `Skill`（底层 Harness 执行装备）的归属，零不必要的新子系统或 Agent。
-3. **关键正确性与安全漏洞均已闭环**：安全隔离不再混淆“目录分离”与“OS 沙箱边界”，分级验证不再夸大同源复核独立性，Skill 安全不再迷信静态扫描，`OutcomeContract` 从源头防止模型擅自造标准。
-4. **继续停留在产品文档层面的边际收益已显著递减**：剩余细节（例如具体 OS 沙箱在 macOS/Linux 上的精确封装方式、SQLite Schema 字段、`OutcomeContract` 与 `Verifiable Receipt` 的 JSON Schema、Claude Code/Codex 适配器的实测参数与冷启动耗时）都属于**架构细化与小步原型验证才能给出真答案的工程问题**，不再适合纸上空谈。
+- **API-First 统一底座**：完备 REST JSON API（`/api/v1/*` + OpenAPI 3.1）+ SSE 实时事件流（支持 `Last-Event-ID` 基于 `events.seq` 断线续传）；全写操作支持 `Idempotency-Key` 幂等与结构化错误码。
+- **双通道对等与双向外部回调**：人类使用一等 CLI（`agateon ... [--json]`）与极简响应式 Web 焦点面板；上层 Agent / IM 网关使用 REST/SSE、极薄 `agateon mcp`（5 工具）以及支持 **`correlation_id` 双向审批回调**的低噪 Webhook。
+- **前端渐进策略（先验证闭环，不早造重前端）**：
+  - **M3 交付极简单页焦点工作台（桌面 + 手机 PWA）**：顶部常驻意图框（支持 `Fast-Path` / `Contract-Path`），单页收拢 `🔴 等你决定（Human Inbox）` → `🟢 自主运转中（实时轨迹 + 存活灯 + 一键 followup/steer_now/急停）` → `✅ 已验证交付（Verifiable Receipt + Follow-up Proposals）`，并附精简环境探针状态条；
+  - **M4 按 30 天高强度真实自用反馈按需扩展**：再决定是否补齐多项目泳道图或独立能力/记忆图形编辑页，避免在核心控制面定型前陷入重前端维护泥潭。
