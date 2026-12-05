@@ -1,21 +1,20 @@
 # HANDOFF — Goal G2 (M2)
 
-- **Last Updated**: `2026-12-05T13:34:00Z`
-- **Last Slot / Epoch**: `Agateon_gxw_20` / `epoch=24` (`REVIEW` of `T103`)
+- **Last Updated**: `2026-12-05T13:46:00Z`
+- **Last Slot / Epoch**: `Agateon_gxw_30` / `epoch=25` (`IMPLEMENT` of `T104`)
 - **Integration Branch**: `dev/auto-dev`
 
 ## Latest Completed Work
-- **T103 APPROVED & DONE** (`commit: 8adb1144`, Cloud CI Run #60 `completed/success`):
-  - Reviewed `src/agateon/control/planner.py` (529 lines), `src/agateon/control/__init__.py`, and `tests/unit/test_planner_revisions.py` (339 lines, 6 `@pytest.mark.contract("G2-C2")` tests).
-  - Verified all 4 change boundaries (autonomous `CONTEXT_UPDATE` / in-budget `PLAN_ADJUSTMENT`, `GOAL_EXPANSION` archived as Follow-up Proposal without Human Inbox interruption, `PERMISSION_OR_RISK_EXPANSION` & budget exhaustion escalated to Human Inbox), `COMPLETED` `WorkUnit` immutability guard, and Fail-Closed DAG cycle/dependency validation.
-  - Verified strict `write_scope`, hexagonal boundaries (`test_architecture_boundaries.py`), and full `./.agents/scripts/init.sh` (`ruff` clean, `proto.py check` OK, `hygiene_check.py` OK `2/7`, `71 passed, 1 deselected`).
+- **T104 IMPLEMENTED → `IN_REVIEW`**（空白 Harness Skill 静态风险扫描整改与四态生命周期管理，绑定 `G2-C3`）：
+  - Extended `src/agateon/control/skills.py` with `scan_skill_content`, `remediate_skill_markdown`, `SkillRiskBlockedError`, `SkillLifecycleError`, and `SkillLifecycleManager(ControlPlaneStoragePort)`.
+  - Explicitly declares `STATIC_SCAN_DISCLAIMER` (risk-reduction only, never a security guarantee) and Fail-Closed blocks credential exfiltration, destructive deletion, silent package install, and prompt injection in `SKILL.md` and bundled `extra_scripts`.
+  - Enforces 4-state persisted lifecycle (`candidate -> experimental -> verified -> revoked`) with strict transition rules, no resurrection after `revoked`, revocation interception in `authorize_for_execution`, hash-chain audit logging, and hard-blocking script-bearing skills under non-`PASS` sandbox statuses (`DEGRADED`/`FAIL`/`BLOCKED`).
+  - Added 4 `@pytest.mark.contract("G2-C3")` tests in `tests/unit/test_skill_lifecycle.py`; `ruff` clean, `tests/unit/test_adapters_and_skills.py` + `tests/unit/test_skill_lifecycle.py` `9 passed`, full non-real-harness suite `75 passed, 1 deselected`, `hygiene_check.py` `3/7` clauses mapped (`G2-C1..G2-C3`).
 
 ## Current Goal G2 Progress
 - **DONE**: `T000`, `T101`, `T102`, `T103`
-- **TODO (Ready Now)**:
-  - `T104` — 空白 Harness Skill 静态风险扫描整改与四态生命周期管理（绑定 `G2-C3`）
-  - `T105` — 厂商中立三层本地 AUDN 记忆库（绑定 `G2-C4`）
-- **Blocked on P1 completion**: `T198` (depends on `[T103, T104, T105]`), then Phase 2 (`T106a`..`T108b`, `T998`, `T999`).
+- **IN_REVIEW**: `T104`
+- **TODO (Ready after T104 review or in parallel)**: `T105` (3-layer AUDN memory, `G2-C4`), then `T198` (Phase 1 red-team checkpoint).
 
 ## Next Entry Point
-- Claim **`T104`** (or `T105`) via `python3 .agents/scripts/proto.py next --json` and implement per `.agents/current/TASKS.yaml` BDD criteria and `@pytest.mark.contract("G2-C3")`.
+- Claim **`T104`** in **`REVIEW`** mode via `python3 .agents/scripts/proto.py next --json` for cross-round independent review and CI verification.

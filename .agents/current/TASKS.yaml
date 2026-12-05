@@ -109,7 +109,7 @@ tasks:
       - "扩展 src/agateon/control/skills.py：实现 SKILL.md 静态风险扫描（凭证外传、越权删文件、静默装包等，明确声明仅作风险降低措施）与标准化整改"
       - "实现基于 StoragePort 的四态生命周期管理（candidate -> experimental -> verified -> revoked）及撤销拦截；含脚本 Skill 在非 PASS 沙箱仍硬阻断"
       - "新增测试标记 @pytest.mark.contract('G2-C3') 覆盖扫描拦截、四态流转与沙箱硬阻断"
-    status: TODO
+    status: IN_REVIEW
     depends_on: [T101]
     fail_count: 0
     review_rounds: 0
