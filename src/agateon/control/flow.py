@@ -203,6 +203,8 @@ class PrototypeFlowRunner:
         verifiers: Sequence[Verifier] = (),
         extra_evidence: Sequence[Evidence] = (),
         allow_network: bool = False,
+        minimal_credential_mounts: Sequence[str] = (),
+        minimal_env: dict[str, str] | None = None,
         timeout_seconds: float = 30.0,
     ) -> PrototypeRunResult:
         """Execute: isolate -> inject skills -> sandboxed harness -> verify -> strip & write-back -> receipt."""
@@ -268,10 +270,20 @@ class PrototypeFlowRunner:
                 if val:
                     ro_paths.append(str(val))
 
+            cred_mounts: list[str] = list(minimal_credential_mounts)
+            if not cred_mounts:
+                mount_fn = getattr(harness, "minimal_runtime_mounts", None) or getattr(
+                    harness, "minimal_credential_mounts", None
+                )
+                if callable(mount_fn):
+                    cred_mounts.extend(mount_fn())
+
             policy = SandboxPolicy(
                 writable_dir=ws.working_dir,
                 allow_network=allow_network,
                 readonly_paths=tuple(dict.fromkeys(ro_paths)),
+                minimal_env=dict(minimal_env or {}),
+                minimal_credential_mounts=tuple(dict.fromkeys(cred_mounts)),
                 hide_host_home=True,
             )
             wrapped_cmd = (

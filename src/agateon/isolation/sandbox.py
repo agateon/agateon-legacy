@@ -221,7 +221,7 @@ class UnshareSandboxBackend:
 
         # Hide host $HOME with a fresh tmpfs.
         if policy.hide_host_home and target_home is not None and target_home.exists():
-            lines.append(f"mount -t tmpfs -o size=64m tmpfs {shlex.quote(str(target_home))}")
+            lines.append(f"mount -t tmpfs -o size=256m tmpfs {shlex.quote(str(target_home))}")
 
         # Bind outer read-only paths (e.g., original source_dir, main .git).
         for ro in outer_ro:

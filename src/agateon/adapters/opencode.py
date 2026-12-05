@@ -28,6 +28,20 @@ _MINIMAL_CREDENTIAL_RELPATHS: tuple[str, ...] = (
     ".config/opencode/auth.json",
 )
 
+# Standard user-level installation paths for opencode when not on default PATH.
+_FALLBACK_BIN_RELPATHS: tuple[str, ...] = (
+    ".local/bin/opencode",
+    ".opencode/bin/opencode",
+)
+
+
+def _is_under(path: Path, parent: Path) -> bool:
+    try:
+        path.relative_to(parent)
+        return True
+    except ValueError:
+        return False
+
 
 class OpenCodeAdapter:
     """Real OpenCode CLI adapter implementing `HarnessAdapter` Protocol."""
@@ -50,7 +64,15 @@ class OpenCodeAdapter:
             if candidate.is_file():
                 return str(candidate)
             return shutil.which(self._binary_path)
-        return shutil.which("opencode")
+        found = shutil.which("opencode")
+        if found:
+            return found
+        home = Path.home().expanduser().resolve()
+        for rel in _FALLBACK_BIN_RELPATHS:
+            candidate = home / rel
+            if candidate.is_file():
+                return str(candidate)
+        return None
 
     def minimal_credential_mounts(self, host_home: Path | None = None) -> tuple[str, ...]:
         """Return existing minimal OpenCode credential/config paths for OS sandbox RO mounts."""
@@ -58,13 +80,37 @@ class OpenCodeAdapter:
         mounts: list[str] = []
         for rel in _MINIMAL_CREDENTIAL_RELPATHS:
             candidate = (base / rel).resolve()
-            try:
-                candidate.relative_to(base)
-            except ValueError:
-                continue
-            if candidate.exists():
+            if _is_under(candidate, base) and candidate.exists():
                 mounts.append(str(candidate))
         return tuple(mounts)
+
+    def minimal_runtime_mounts(self, host_home: Path | None = None) -> tuple[str, ...]:
+        """Return minimal credential mounts plus non-overlapping user-local binary mounts."""
+        base = (host_home or Path.home()).expanduser().resolve()
+        candidates: list[Path] = [Path(p) for p in self.minimal_credential_mounts(base)]
+
+        binary = self._resolve_binary()
+        if binary:
+            bin_path = Path(binary)
+            local_bin = base / ".local" / "bin"
+            node_modules = base / ".local" / "lib" / "node_modules"
+            if _is_under(bin_path, local_bin) and node_modules.is_dir():
+                candidates.append(local_bin)
+                candidates.append(node_modules)
+            else:
+                resolved = bin_path.resolve()
+                if _is_under(resolved, base) and resolved.exists():
+                    candidates.append(resolved)
+
+        # Deduplicate and drop paths already covered by a mounted parent directory.
+        unique = list(dict.fromkeys(candidates))
+        dirs = [p for p in unique if p.is_dir()]
+        filtered: list[str] = []
+        for p in unique:
+            if any(p != d and _is_under(p, d) for d in dirs):
+                continue
+            filtered.append(str(p))
+        return tuple(filtered)
 
     def probe_capabilities(self) -> HarnessCapabilities:
         """Probe local `opencode` binary availability, version, and `--format json` support."""
