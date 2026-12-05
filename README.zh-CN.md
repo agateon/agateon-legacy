@@ -2,7 +2,7 @@
 
 **运行在各类 AI Harness 之上的开放域、目标驱动、可验证智能控制面。**
 
-[English (README.md)](README.md) · [产品设计基线（已冻结）](docs/v1/PRODUCT-BASELINE.md) · [架构与 Prototype 1 方案](docs/v1/ARCHITECTURE-AND-PROTO1.md) · [里程碑台账](docs/v1/ROADMAP.md)
+[English (README.md)](README.md) · [产品设计基线（已冻结）](docs/v1/PRODUCT-BASELINE.md) · [系统技术方案（已冻结）](docs/v1/SYSTEM-TECH-SPEC.md) · [架构与 Prototype 1 方案](docs/v1/ARCHITECTURE-AND-PROTO1.md) · [里程碑台账](docs/v1/ROADMAP.md)
 
 > **v1.0.0 彻底断代重构**：当前 `main` 分支为全新设计的 `v1.0.0` 代码库（**M0–M1 / Prototype 1** 已完成并经真实 OpenCode L3 实测合入，即将进入 **M2**）。旧版 `v0.90.0` 已完整永久保留在 [`release/v0.90`](https://github.com/randomgitsrc/agateon/tree/release/v0.90) 分支与 [`v0.90.0`](https://github.com/randomgitsrc/agateon/releases/tag/v0.90.0) 发布标签中。
 
@@ -71,7 +71,7 @@ agateon/
     └── integration/                  # Git、非 Git 与真实 Harness 端到端垂直切片测试
 ```
 
-**严格单向无环依赖**：`domain` ← `plugins` / `storage` ← `isolation` / `adapters` ← `control` ← `cli` / `api` / `mcp`。
+**严格依赖倒置（由全仓 AST 守卫在 CI 强制校验）**：`control/` 仅依赖 `domain/` 与 `plugins/` 抽象端口；`storage/`、`isolation/`、`adapters/` 仅实现端口且三者互不导入；由 `cli/`（及 M3 `api/`）作为组合根完成装配。
 
 ---
 

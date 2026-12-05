@@ -2,7 +2,7 @@
 
 **Open-Domain, Goal-Driven, Verifiable Control Plane Above AI Harnesses.**
 
-[中文文档 (README.zh-CN.md)](README.zh-CN.md) · [Product Design Baseline](docs/v1/PRODUCT-BASELINE.md) · [Architecture & Prototype 1](docs/v1/ARCHITECTURE-AND-PROTO1.md) · [Roadmap](docs/v1/ROADMAP.md)
+[中文文档 (README.zh-CN.md)](README.zh-CN.md) · [Product Design Baseline](docs/v1/PRODUCT-BASELINE.md) · [System Tech Spec](docs/v1/SYSTEM-TECH-SPEC.md) · [Architecture & Prototype 1](docs/v1/ARCHITECTURE-AND-PROTO1.md) · [Roadmap](docs/v1/ROADMAP.md)
 
 > **v1.0.0 Clean-Slate Rebuild**: `main` is the clean-slate `v1.0.0` architecture (**M0–M1 / Prototype 1** complete, entering **M2**). Legacy `v0.90.0` is permanently preserved on branch [`release/v0.90`](https://github.com/randomgitsrc/agateon/tree/release/v0.90) and tag [`v0.90.0`](https://github.com/randomgitsrc/agateon/releases/tag/v0.90.0).
 
@@ -71,7 +71,7 @@ agateon/
     └── integration/                  # End-to-end Git, non-Git & real-harness vertical slices
 ```
 
-**Strict acyclic dependency flow**: `domain` ← `plugins` / `storage` ← `isolation` / `adapters` ← `control` ← `cli` / `api` / `mcp`.
+**Strict dependency inversion (enforced by AST CI guard)**: `control/` depends only on `domain/` and `plugins/` port Protocols; `storage/`, `isolation/`, and `adapters/` implement ports and never import one another; `cli/` (and M3 `api/`) acts as the composition root.
 
 ---
 
