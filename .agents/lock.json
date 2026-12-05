@@ -1,10 +1,10 @@
 {
   "schema_version": 2,
-  "status": "unlocked",
-  "owner": "",
-  "task_id": "",
-  "fencing_token": 10,
-  "acquired_at": "",
-  "heartbeat_at": "",
-  "expire_at": ""
+  "status": "locked",
+  "owner": "Agateon_gabc_00",
+  "task_id": "acquiring",
+  "fencing_token": 11,
+  "acquired_at": "2026-12-05T06:24:25Z",
+  "heartbeat_at": "2026-12-05T06:24:25Z",
+  "expire_at": "2026-12-05T07:09:25Z"
 }
