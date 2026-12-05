@@ -46,10 +46,10 @@ tasks:
       - docs/v1/ARCHITECTURE-AND-PROTO1.md
       - .agents/PLAYBOOK.md
     bdd_criteria:
-      - "src/agateon/isolation/sandbox.py 支持 Linux bwrap 与 unshare 命名空间封装，默认隐藏宿主机 $HOME 并支持最小凭证路径挂载"
-      - "src/agateon/isolation/probe.py 实现正向对照 + 5 项反向越权实测（原目录写拒、敏感目录不可读、无网模式断网阻断、子进程继承、SIGKILL 零残留）"
+      - "src/agateon/isolation/sandbox.py 支持 Linux bwrap 优先、无 bwrap 时自动回退 unshare --user --map-root-user --mount 命名空间封装，默认隐藏宿主机 $HOME 并支持最小凭证路径挂载"
+      - "src/agateon/isolation/probe.py 实现正向对照 + 5 项反向越权实测（原目录写拒、敏感目录不可读、无网模式 --unshare-net 断网阻断、子进程继承、SIGKILL 零残留）"
       - "四态判定 PASS/DEGRADED/FAIL/BLOCKED 准确并如实标注 fs_isolated 与 net_isolated，无沙箱降级时绝不假判 PASS"
-      - "tests/security/ 实跑真实越权子进程，5/5 越权被内核阻断且原目录哈希零变化"
+      - "tests/security/ 在真实 Linux 命名空间（bwrap 或 unshare）中实跑越权子进程，5/5 越权被内核阻断且原目录哈希零变化"
     fail_count: 0
     review_rounds: 0
     verify_cmd: "ruff check src tests && pytest tests/security -m security -v"
@@ -124,7 +124,7 @@ tasks:
 
   - id: T007
     milestone: M1-Step4
-    title: 实现 CLI 组合根装配、Verifiable Receipt 导出离线验真与 Git/非 Git 端到端集成测试
+    title: 实现 CLI 组合根装配、AST 依赖守卫、Verifiable Receipt 离线验真与端到端集成测试
     status: TODO
     depends_on: [T006]
     context_files:
@@ -134,6 +134,7 @@ tasks:
     bdd_criteria:
       - "src/agateon/cli/ 实现组合根装配与 agateon probe、agateon verify-receipt、agateon run-proto（均支持 --json）"
       - "VerifiableReceipt 导出并登记为 kind=receipt 的 Artifact，离线验真能检测任何哈希链篡改"
+      - "tests/unit/ 包含全仓 AST 依赖倒置守卫测试：校验 control/ 零导入 storage/isolation/adapters，且 storage/isolation/adapters 三者互不导入"
       - "tests/integration/ 使用控制面自动化测试桩跑通 Git 与非 Git 两条完整闭环（隔离→注入→执行→分级验证→剥离回写→Receipt 验真）"
     fail_count: 0
     review_rounds: 0
@@ -152,7 +153,7 @@ tasks:
     bdd_criteria:
       - "在真实 Linux/WSL2 环境运行真实 opencode 完成 Git 与非 Git 各 1 条完整任务"
       - "记录冷启动耗时、JSON Schema 一次通过率、凭证最小挂载核验与离线 Verifiable Receipt 验真输出至 .agents/current/L3-EVIDENCE.md"
-      - "全量 L1/L2 测试与云端 CI 全绿，准备进入 releasing 合流阶段"
+      - "全量 L1/L2/L3 测试与云端 CI 全绿，准备进入 releasing 合流阶段"
     fail_count: 0
     review_rounds: 0
-    verify_cmd: "ruff check src tests && pytest -m 'not real_harness' -v"
+    verify_cmd: "ruff check src tests && pytest -m 'not real_harness' -v && pytest -m real_harness -v && test -s .agents/current/L3-EVIDENCE.md"
