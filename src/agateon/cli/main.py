@@ -1,4 +1,4 @@
-"""Agateon v1.0.0 thin CLI entrypoint (`probe`, `verify-receipt`, `run-proto`, `profile`, `skill`, `memory`).
+"""Agateon v1.0.0 thin CLI entrypoint (`probe`, `verify-receipt`, `run-proto`, `run-flow`, `profile`, `skill`, `memory`).
 
 Strictly thin delivery layer: parses arguments, delegates to `ControlPlaneServices`
 built by `cli/composition.py`, and formats human or `--json` output without embedding
@@ -17,7 +17,9 @@ from typing import Any
 
 from agateon import __version__
 from agateon.cli.composition import build_control_plane_services, build_runtime_registry
+from agateon.control.assurance import ReviewerIdentity
 from agateon.control.flow import PrototypeFlowRunner, verify_receipt_offline
+from agateon.control.planner import ChangeBoundaryKind, NodePatch, PlanChangeRequest
 from agateon.domain.models import (
     ClauseProvenance,
     ContractClause,
@@ -30,6 +32,7 @@ from agateon.domain.models import (
     RiskLevel,
     SandboxStatus,
     SkillLifecycle,
+    SkillPackage,
 )
 from agateon.isolation import LinuxSandboxBackend
 from agateon.storage import SQLiteLedger
@@ -187,6 +190,42 @@ def _add_memory_subparser(subparsers: argparse._SubParsersAction[argparse.Argume
     p_del.add_argument("--json", action="store_true", dest="as_json", help="Emit JSON output.")
 
 
+def _add_run_flow_subparser(subparsers: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    p_flow = subparsers.add_parser(
+        "run-flow",
+        help="Run full M2 flow (Profile DAG -> PlanRevision -> Skill -> AUDN Memory -> Tier 2/3 -> Receipt).",
+    )
+    p_flow.add_argument("--workspace", required=True, help="Target workspace directory.")
+    p_flow.add_argument("--db", required=True, help="Path to SQLite ledger database.")
+    p_flow.add_argument("--receipt", required=True, help="Output path for VerifiableReceipt JSON.")
+    p_flow.add_argument("--profile-id", default="", help="Persisted Profile ID in SQLite.")
+    p_flow.add_argument("--profile-file", default="", help="Optional Profile JSON file path.")
+    p_flow.add_argument("--staging-root", default="", help="Staging directory for isolated workspaces.")
+    p_flow.add_argument(
+        "--harness",
+        default="script_harness",
+        choices=["script_harness", "opencode", "dsh"],
+        help="Worker harness adapter ID.",
+    )
+    p_flow.add_argument("--worker-family", default="claude", help="Worker model family label.")
+    p_flow.add_argument("--reviewer-harness", default="", help="Optional heterogeneous Tier 3 reviewer harness.")
+    p_flow.add_argument("--reviewer-family", default="", help="Optional heterogeneous Tier 3 reviewer model family.")
+    p_flow.add_argument("--skill-id", default="", help="Optional persisted Skill ID to authorize & inject.")
+    p_flow.add_argument("--skill-file", default="", help="Path to normalized SKILL.md matching --skill-id.")
+    p_flow.add_argument("--replan-node", default="", help="Optional unstarted node ID to replan (v1 -> v2).")
+    p_flow.add_argument("--replan-note", default="", help="Context note applied during replanning.")
+    p_flow.add_argument("--memory-workspace-key", default="", help="Optional workspace_knowledge prefix filter.")
+    p_flow.add_argument("--prompt", default="M2 profile flow execution", help="Goal prompt.")
+    p_flow.add_argument("--output-file", default="agateon_flow_output.txt", help="Expected output artifact.")
+    p_flow.add_argument(
+        "--risk",
+        default="high",
+        choices=["low", "medium", "high"],
+        help="Primary contract clause risk level (default: high).",
+    )
+    p_flow.add_argument("--json", action="store_true", dest="as_json", help="Emit JSON output.")
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="agateon",
@@ -227,6 +266,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--output-file", default="agateon_proto_output.txt", help="Expected stub file.")
     p_run.add_argument("--json", action="store_true", dest="as_json", help="Emit JSON output.")
 
+    _add_run_flow_subparser(subparsers)
     _add_profile_subparser(subparsers)
     _add_skill_subparser(subparsers)
     _add_memory_subparser(subparsers)
@@ -319,6 +359,177 @@ def _cmd_run_proto(args: argparse.Namespace) -> int:
         ),
     )
     return 0 if result.assurance.verdict.value == "PASS" and result.write_back.applied else 1
+
+
+def _cmd_run_flow(args: argparse.Namespace) -> int:
+    workspace = Path(args.workspace).resolve()
+    db_path = Path(args.db).resolve()
+    receipt_path = Path(args.receipt).resolve()
+    staging_root = (
+        Path(args.staging_root).resolve()
+        if args.staging_root
+        else db_path.parent / "sandboxes"
+    )
+    probe_dir = db_path.parent / "probe"
+    probe_dir.mkdir(parents=True, exist_ok=True)
+
+    services = build_control_plane_services(
+        db_path=db_path,
+        staging_root=staging_root,
+        script_writes={args.output_file: f"flow-verified: {args.prompt}\n"},
+    )
+    try:
+        # 1. Load & validate 6-element Profile -> expand PlanRevision v1 DAG
+        if args.profile_file:
+            raw_prof = json.loads(Path(args.profile_file).read_text(encoding="utf-8"))
+            profile = Profile.from_dict(raw_prof)
+        elif args.profile_id:
+            loaded = services.storage.get_profile(args.profile_id)
+            if loaded is None:
+                return _emit_error(f"Unknown profile_id: {args.profile_id}", as_json=args.as_json)
+            profile = loaded
+        else:
+            return _emit_error("Provide either --profile-id or --profile-file", as_json=args.as_json)
+
+        goal_id = f"goal-{uuid.uuid4().hex[:8]}"
+        expanded = services.profile_engine.expand_plan_v1(
+            profile, goal_id=goal_id, storage=services.storage
+        )
+        active_revision = expanded.revision
+        active_batches = expanded.batches
+
+        # 2. Optional dynamic PlanRevision replanning (v1 -> v2)
+        if args.replan_node:
+            replan_outcome = services.planner.apply_change(
+                active_revision,
+                PlanChangeRequest(
+                    kind=ChangeBoundaryKind.CONTEXT_UPDATE,
+                    reason=args.replan_note or "CLI flow context update",
+                    node_patches=(
+                        NodePatch(
+                            node_id=args.replan_node,
+                            context_notes=args.replan_note or "Updated via run-flow",
+                        ),
+                    ),
+                ),
+                current_units=expanded.work_units,
+                storage=services.storage,
+            )
+            if replan_outcome.applied and replan_outcome.revision is not None:
+                active_revision = replan_outcome.revision
+                active_batches = replan_outcome.batches
+
+        # 3. Optional Skill authorization via persisted 4-state lifecycle
+        skills_to_inject: list[tuple[SkillPackage, Path]] = []
+        if args.skill_id:
+            if not args.skill_file:
+                return _emit_error("--skill-file is required with --skill-id", as_json=args.as_json)
+            skill_path = Path(args.skill_file).resolve()
+            pkg, _digest = services.skill_lifecycle.authorize_for_execution(
+                args.skill_id,
+                skill_path,
+                sandbox_status=SandboxStatus.PASS,
+            )
+            skills_to_inject.append((pkg, skill_path))
+
+        # 4. Vendor-neutral 3-layer AUDN memory retrieval
+        mem_bundle = services.memory_manager.build_harness_context_bundle(
+            harness_id=args.harness,
+            workspace_key=args.memory_workspace_key or None,
+        )
+        enriched_prompt = (
+            f"{args.prompt}\n\n{mem_bundle.rendered_markdown}"
+            if mem_bundle.entries
+            else args.prompt
+        )
+
+        # 5. Execute isolated vertical loop with optional Tier 3 / single-harness Tier 2 review
+        sandbox_name = services.registry.list_names()["sandboxes"][0]
+        isolator_kind = _detect_isolator_kind(workspace)
+        reviewers: list[ReviewerIdentity] = [
+            ReviewerIdentity(harness_id=args.harness, model_family=args.worker_family)
+        ]
+        if args.reviewer_harness:
+            reviewers.append(
+                ReviewerIdentity(
+                    harness_id=args.reviewer_harness,
+                    model_family=args.reviewer_family,
+                )
+            )
+
+        clauses = (
+            ContractClause(
+                id="C1",
+                text=f"Produce expected artifact {args.output_file}",
+                provenance=ClauseProvenance.USER_EXPLICIT,
+                risk=RiskLevel(args.risk),
+                verifiable_by=("tier1:file-check",),
+            ),
+        )
+        run_res = services.flow_runner.run_goal_loop(
+            goal_id=goal_id,
+            prompt=enriched_prompt,
+            source_dir=workspace,
+            clauses=clauses,
+            isolator_kind=isolator_kind,
+            sandbox_name=sandbox_name,
+            harness_id=args.harness,
+            receipt_output_path=receipt_path,
+            probe_dir=probe_dir,
+            skills=skills_to_inject,
+            verifiers=(_FilePresenceVerifier(args.output_file, "C1"),),
+            allow_network=(args.harness in {"opencode", "dsh"}),
+            enable_tiered_review=True,
+            worker_model_family=args.worker_family,
+            available_reviewers=reviewers,
+            revision_count=active_revision.version,
+        )
+
+        # 6. Persist post-run workspace knowledge via AUDN & verify receipt offline
+        audn_res = services.memory_manager.put(
+            MemoryLayer.WORKSPACE_KNOWLEDGE,
+            f"flow/{profile.profile_id}/last_verdict",
+            f"verdict={run_res.assurance.verdict.value} output={args.output_file}",
+            source_ref=f"goal:{goal_id}",
+            goal_id=goal_id,
+        )
+        offline_check = verify_receipt_offline(receipt_path, services.storage)
+
+        payload = {
+            "ok": run_res.assurance.verdict.value == "PASS"
+            and run_res.write_back.applied
+            and offline_check.valid,
+            "goal_id": goal_id,
+            "profile_id": profile.profile_id,
+            "plan_revision_version": active_revision.version,
+            "batches_count": len(active_batches),
+            "skill_ids": [pkg.skill_id for pkg, _ in skills_to_inject],
+            "memory_entries_loaded": len(mem_bundle.entries),
+            "post_run_memory_action": audn_res.action.value,
+            "review_tier": run_res.assurance.record.tier,
+            "degraded_from_tier3": (
+                run_res.review_outcome.selection.degraded_from_tier3
+                if run_res.review_outcome is not None
+                else False
+            ),
+            "verdict": run_res.assurance.verdict.value,
+            "write_back_applied": run_res.write_back.applied,
+            "receipt_path": str(run_res.receipt_path),
+            "offline_verified": offline_check.valid,
+            "run": run_res.to_dict(),
+        }
+        _emit(
+            payload,
+            as_json=args.as_json,
+            text=(
+                f"goal={goal_id} profile={profile.profile_id} rev=v{active_revision.version} "
+                f"tier={payload['review_tier']} verdict={payload['verdict']} "
+                f"offline_verified={offline_check.valid}"
+            ),
+        )
+        return 0 if payload["ok"] else 1
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        return _emit_error(str(exc), as_json=args.as_json)
 
 
 def _cmd_profile(args: argparse.Namespace) -> int:
@@ -497,6 +708,8 @@ def main(argv: list[str] | None = None) -> int:
         return _cmd_verify_receipt(args)
     if args.command == "run-proto":
         return _cmd_run_proto(args)
+    if args.command == "run-flow":
+        return _cmd_run_flow(args)
     if args.command == "profile":
         return _cmd_profile(args)
     if args.command == "skill":
