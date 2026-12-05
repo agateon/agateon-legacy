@@ -57,7 +57,7 @@ tasks:
   - id: T003
     milestone: M1-Step1
     title: 实现 GitWorktreeIsolator（.git 保护）与 StagedWorkspaceIsolator（CoW 与回写冲突检测）
-    status: IN_REVIEW
+    status: DONE
     depends_on: [T002]
     context_files:
       - docs/v1/SYSTEM-TECH-SPEC.md
