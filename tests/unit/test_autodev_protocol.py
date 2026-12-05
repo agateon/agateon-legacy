@@ -1,0 +1,322 @@
+"""Behavior-level tests for AutoDev Protocol v7.0 deterministic FSM and hygiene gates.
+
+Ensures every blocking guardrail in `.agents/scripts/proto.py` and
+`.agents/scripts/hygiene_check.py` actually fires (anti-empty-guard verification)
+and enforces 100% project-agnosticism across generic protocol assets.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+import subprocess
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def _load_script_module(name: str, rel_path: str) -> Any:
+    script_path = REPO_ROOT / rel_path
+    assert script_path.is_file(), f"Missing script: {script_path}"
+    spec = importlib.util.spec_from_file_location(name, script_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+proto = _load_script_module("autodev_proto", ".agents/scripts/proto.py")
+hygiene = _load_script_module("autodev_hygiene", ".agents/scripts/hygiene_check.py")
+
+
+def _init_git_repo(root: Path) -> None:
+    subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=root, check=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=root, check=True)
+
+
+def _write_min_repo(
+    root: Path,
+    *,
+    lock_payload: dict[str, Any],
+    tasks_yaml: str,
+    goal_md: str = "# Goal\n- G1-C1 [P1] first\n- G1-C2 [P2] second\n",
+) -> None:
+    (root / ".agents/current").mkdir(parents=True, exist_ok=True)
+    (root / ".agents/lock.json").write_text(json.dumps(lock_payload), encoding="utf-8")
+    (root / ".agents/current/TASKS.yaml").write_text(tasks_yaml, encoding="utf-8")
+    (root / ".agents/current/GOAL.md").write_text(goal_md, encoding="utf-8")
+    (root / ".agents/current/DECISIONS.md").write_text("# Decisions\n- [T000] init\n", encoding="utf-8")
+    (root / ".agents/current/PROGRESS.jsonl").write_text(
+        json.dumps(
+            {
+                "ts": "2026-12-05T00:00:00Z",
+                "node": "boot",
+                "epoch": 1,
+                "task_id": "T000",
+                "action": "bootstrap",
+                "commit": "abc",
+                "verify_exit": 0,
+                "summary": "init",
+            }
+        )
+        + "\n",
+        encoding="utf-8",
+    )
+
+
+def test_generic_protocol_files_contain_zero_project_leaks() -> None:
+    """PROTOCOL.md, SKILL.md, proto.py, hygiene_check.py, and init.sh must be project-agnostic."""
+    generic_files = [
+        ".agents/PROTOCOL.md",
+        ".agents/skills/autodev-protocol/SKILL.md",
+        ".agents/scripts/proto.py",
+        ".agents/scripts/hygiene_check.py",
+        ".agents/scripts/init.sh",
+    ]
+    forbidden_tokens = [
+        "agateon",
+        "Agateon",
+        "PRODUCT-BASELINE",
+        "9 个一等概念",
+        "DeterministicScriptHarness",
+    ]
+    for rel in generic_files:
+        text = (REPO_ROOT / rel).read_text(encoding="utf-8")
+        for token in forbidden_tokens:
+            assert token not in text, f"Project-specific token {token!r} leaked into {rel}"
+
+
+def test_proto_strips_inline_yaml_comments_and_handles_in_progress(tmp_path: Path) -> None:
+    """Regression for P0-1 (inline comments) and P1-1 (crashed IN_PROGRESS recovery)."""
+    tasks_yaml = """goal_id: G2  # inline comment
+tasks:
+  - id: T000
+    status: DONE  # done comment
+    depends_on: []
+    fail_count: 0
+    review_rounds: 0
+  - id: T101
+    status: IN_PROGRESS  # crashed previously
+    depends_on: [T000]
+    fail_count: 1
+    review_rounds: 0
+  - id: T999
+    status: TODO
+    node_requirement: local_opencode  # requires real local opencode
+    depends_on: [T101]
+    fail_count: 0
+    review_rounds: 0
+"""
+    _write_min_repo(
+        tmp_path,
+        lock_payload={
+            "schema_version": 2,
+            "status": "unlocked",
+            "owner": "",
+            "task_id": "",
+            "fencing_token": 18,
+            "acquired_at": "",
+            "heartbeat_at": "",
+            "expire_at": "",
+        },
+        tasks_yaml=tasks_yaml,
+    )
+    # Crashed IN_PROGRESS is recoverable, not deadlocked
+    plan = proto.compute_next(tmp_path, capabilities=set())
+    assert plan["decision"] == "CLAIM"
+    assert plan["task_id"] == "T101"
+    assert plan["mode"] == "REWORK"
+
+    # Once T101 is DONE, local_opencode with inline comment is cleanly parsed
+    done_t101 = tasks_yaml.replace("status: IN_PROGRESS", "status: DONE")
+    (tmp_path / ".agents/current/TASKS.yaml").write_text(done_t101, encoding="utf-8")
+    assert proto.compute_next(tmp_path, capabilities=set())["decision"] == "SKIP_CAPABILITY"
+    local_plan = proto.compute_next(tmp_path, capabilities={"local_opencode"})
+    assert local_plan["decision"] == "CLAIM"
+    assert local_plan["task_id"] == "T999"
+
+
+def test_proto_expired_takeover_recomputes_target_and_ignores_field_order(tmp_path: Path) -> None:
+    """Regression for P0-2 (never lock newly BLOCKED task) and P1-1 (fail_count before status)."""
+    tasks_yaml = """goal_id: G2
+tasks:
+  - id: T101
+    fail_count: 2
+    status: TODO
+    depends_on: []
+    review_rounds: 0
+  - id: T102
+    status: TODO
+    depends_on: []
+    fail_count: 0
+    review_rounds: 0
+"""
+    past = (datetime.now(UTC) - timedelta(minutes=60)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    _write_min_repo(
+        tmp_path,
+        lock_payload={
+            "schema_version": 2,
+            "status": "locked",
+            "owner": "dead_slot",
+            "task_id": "T101",
+            "fencing_token": 10,
+            "acquired_at": past,
+            "heartbeat_at": past,
+            "expire_at": past,
+        },
+        tasks_yaml=tasks_yaml,
+    )
+    # Call without explicit task_id: must bump T101 -> BLOCKED and lock T102 instead!
+    rc = proto.cmd_lock(tmp_path, owner="slot_2", task_id=None, capabilities=set())
+    assert rc == 0
+
+    new_lock = json.loads((tmp_path / ".agents/lock.json").read_text(encoding="utf-8"))
+    assert new_lock["task_id"] == "T102"
+    assert new_lock["fencing_token"] == 11
+
+    parsed = proto.parse_tasks_yaml(
+        (tmp_path / ".agents/current/TASKS.yaml").read_text(encoding="utf-8")
+    )
+    t101 = next(t for t in parsed["tasks"] if t["id"] == "T101")
+    assert t101["fail_count"] == 3
+    assert t101["status"] == "BLOCKED"
+
+
+def test_proto_check_blocks_invariants_and_keeps_v62_compat(tmp_path: Path) -> None:
+    """Regression for P1-3 (fail-open checks) and P1-4 (v6.2 acquiring compat vs --strict-lock)."""
+    future = (datetime.now(UTC) + timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    bad_yaml = """goal_id: G2
+tasks:
+  - id: T1
+    status: TODO
+    depends_on: [T2]
+    fail_count: 3
+    review_rounds: 0
+  - id: T2
+    status: TODO
+    depends_on: [T1]
+    fail_count: 0
+    review_rounds: 3
+"""
+    _write_min_repo(
+        tmp_path,
+        lock_payload={
+            "schema_version": 2,
+            "status": "locked",
+            "owner": "slot_1",
+            "task_id": "acquiring",
+            "fencing_token": 5,
+            "acquired_at": future,
+            "heartbeat_at": future,
+            "expire_at": future,
+        },
+        tasks_yaml=bad_yaml,
+    )
+    (tmp_path / ".agents/current/DECISIONS.md").write_text(
+        "\n".join(f"- line {i}" for i in range(90)) + "\n", encoding="utf-8"
+    )
+    # Default mode allows legacy v6.2 'acquiring' with warning, but blocks real errors
+    errs_compat = "\n".join(proto.check_invariants(tmp_path, strict_lock=False))
+    assert "acquiring" not in errs_compat
+    assert "cycle" in errs_compat
+    assert "must be BLOCKED" in errs_compat
+    assert "review_rounds=3" in errs_compat
+    assert "DECISIONS.md" in errs_compat
+
+    # Strict mode blocks legacy 'acquiring' too
+    errs_strict = "\n".join(proto.check_invariants(tmp_path, strict_lock=True))
+    assert "acquiring" in errs_strict
+
+
+def test_proto_verify_diff_blocks_protected_docs_untracked_and_self_widened_scope(
+    tmp_path: Path,
+) -> None:
+    """Regression for P0-3 (GOAL.md / docs/*.py), P0-4 (untracked + self-widened scope), P1-2."""
+    _init_git_repo(tmp_path)
+    tasks_v1 = """goal_id: G2
+tasks:
+  - id: T101
+    status: TODO
+    write_scope:
+      - src/mod_a.py
+    depends_on: []
+    fail_count: 2
+    review_rounds: 1
+"""
+    _write_min_repo(
+        tmp_path,
+        lock_payload={
+            "schema_version": 2,
+            "status": "unlocked",
+            "owner": "",
+            "task_id": "",
+            "fencing_token": 1,
+            "acquired_at": "",
+            "heartbeat_at": "",
+            "expire_at": "",
+        },
+        tasks_yaml=tasks_v1,
+    )
+    (tmp_path / "src").mkdir(exist_ok=True)
+    (tmp_path / "src/mod_a.py").write_text("x = 1\n", encoding="utf-8")
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "base"], cwd=tmp_path, check=True)
+
+    # 1. Tamper protected GOAL.md + add untracked docs/evil.py + widen own write_scope -> ALL caught
+    (tmp_path / ".agents/current/GOAL.md").write_text("# Tampered\n", encoding="utf-8")
+    (tmp_path / "docs").mkdir(exist_ok=True)
+    (tmp_path / "docs/evil.py").write_text("print('pwn')\n", encoding="utf-8")
+    widened = tasks_v1.replace("status: TODO", "status: DONE").replace(
+        "src/mod_a.py", "docs/evil.py"
+    )
+    (tmp_path / ".agents/current/TASKS.yaml").write_text(widened, encoding="utf-8")
+
+    errs = "\n".join(proto.verify_diff(tmp_path, base_ref="HEAD", task_id="T101", strict_scope=True))
+    assert "cannot jump TODO -> DONE" in errs
+    assert "docs/evil.py" in errs
+    assert ".agents/current/GOAL.md" in errs
+
+    # 2. Anti-evasion split with renamed child ID (T101 -> T201) resetting counts to 0 is caught
+    (tmp_path / "docs/evil.py").unlink()
+    subprocess.run(["git", "checkout", "--", ".agents/current/GOAL.md"], cwd=tmp_path, check=True)
+    evaded_yaml = """goal_id: G2
+tasks:
+  - id: T201
+    status: TODO
+    depends_on: []
+    fail_count: 0
+    review_rounds: 0
+"""
+    (tmp_path / ".agents/current/TASKS.yaml").write_text(evaded_yaml, encoding="utf-8")
+    split_errs = "\n".join(proto.verify_diff(tmp_path, base_ref="HEAD"))
+    assert "Anti-evasion split violation" in split_errs
+
+
+def test_hygiene_phase_filter_strict_contracts(tmp_path: Path) -> None:
+    _init_git_repo(tmp_path)
+    _write_min_repo(
+        tmp_path,
+        lock_payload={
+            "schema_version": 2,
+            "status": "unlocked",
+            "owner": "",
+            "task_id": "",
+            "fencing_token": 1,
+            "acquired_at": "",
+            "heartbeat_at": "",
+            "expire_at": "",
+        },
+        tasks_yaml="goal_id: G1\ntasks:\n  - id: T0\n    status: DONE\n",
+    )
+    (tmp_path / "tests").mkdir(exist_ok=True)
+    (tmp_path / "tests/test_c1.py").write_text(
+        '@pytest.mark.contract("G1-C1")\ndef test_ok(): pass\n', encoding="utf-8"
+    )
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=tmp_path, check=True)
+
+    assert hygiene.main(["--repo-root", str(tmp_path), "--strict-contracts", "--phase", "P1"]) == 0
+    assert hygiene.main(["--repo-root", str(tmp_path), "--strict-contracts"]) == 1
