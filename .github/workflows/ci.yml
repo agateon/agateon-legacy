@@ -32,6 +32,8 @@ concurrency:
 
 jobs:
   lint-and-test:
+    # Avoid duplicate CI runs on same-repo PRs already verified by push CI.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -41,11 +43,11 @@ jobs:
           cache: "pip"
       - name: Install OS sandbox (bubblewrap) and enable userns
         run: |
-          sudo apt-get update
-          sudo apt-get install -y bubblewrap
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends bubblewrap
           sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 || true
       - name: Install dev dependencies
-        run: python -m pip install --upgrade pip && pip install -e ".[dev]"
+        run: pip install -e ".[dev]"
       - name: Lint (ruff)
         run: ruff check src tests
       - name: Test (pytest)
