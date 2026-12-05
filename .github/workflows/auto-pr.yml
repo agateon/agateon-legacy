@@ -8,10 +8,6 @@ on:
       - "chore/**"
       - "refactor/**"
       - "docs/**"
-    paths-ignore:
-      - ".agents/lock.json"
-      - ".agents/current/**"
-      - ".agents/archive/**"
 
 permissions:
   contents: write

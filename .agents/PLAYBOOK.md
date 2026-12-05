@@ -9,8 +9,8 @@
 - `src/agateon/isolation/`：实现 `SandboxBackend` 与 `WorkspaceIsolator`（Linux `bwrap` / `unshare` 封装、正反向 5 项越权探针、Git Worktree / Staged 工作区隔离）
 - `src/agateon/adapters/`：实现 `HarnessAdapter`（`opencode.py`、`script_harness.py`、`cmdstream.py`）
 - `src/agateon/control/`：确定性控制面（`contract.py`、`gate.py`、`assurance.py`、`flow.py`、`skills.py`、`memory.py`）
-- `src/agateon/cli/`、`api/`、`mcp/`：薄交付接口层与启动组合根（M1 仅做 CLI 装配与命令，M3 做 API/MCP）
-- `tests/`：`unit/`（单测）、`security/`（OS 沙箱越权 + Gate 拦截）、`integration/`（端到端闭环）
+- `src/agateon/cli/`、`api/`、`mcp/`：薄交付接口层与启动组合根（M1 已交付 `probe`/`run-proto`/`verify-receipt`，M3 做 API/MCP）
+- `tests/`：`unit/`（单测与全仓 AST 守卫）、`security/`（OS 沙箱越权 + Gate 拦截）、`integration/`（端到端闭环与 `real_harness` L3 测试）
 - **严格依赖倒置与无环边界**：
   - `domain/` 零外部依赖；`plugins/` 仅依赖 `domain/`；
   - `control/` **只依赖 `domain/` 与 `plugins/` 抽象端口**，严禁直接导入 `storage/`、`isolation/`、`adapters/` 具体实现；
@@ -22,7 +22,8 @@
 - **代码风格检查（L1）**：`ruff check src tests`
 - **自动化测试（L1/L2）**：`pytest -m "not real_harness"`
 - **安全越权专项测试**：`pytest -m security -v`
-- **真实 Harness 实测（L3，需本机已安装 opencode）**：`pytest -m real_harness -v`
+- **真实 Harness 实测（L3，需本机已安装并认证 opencode）**：`pytest -m real_harness -v`（只读 `.git` 保护下 OpenCode 配置需设 `"snapshot": false`）
+- **Prototype 1 CLI 入口**：`agateon probe --json`、`agateon run-proto ... --json`、`agateon verify-receipt --receipt <p> --db <db> --json`
 - **`hygiene_cmd`**：`ruff check src tests && pytest -q -m "not real_harness"`
 
 ## 3. 工程与安全铁律（违反必打回）

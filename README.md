@@ -79,12 +79,17 @@ agateon/
 
 Agateon v1.0.0 is built incrementally in small, verifiable vertical slices:
 - **M0 (Done)**: Clean-slate repository layout, frozen docs, `.agents/` distributed dev foundation & CI.
-- **M1 (Done — Prototype 1)**: Linux/WSL2 OS Sandbox + 5-test positive/negative runtime probe → `Pre-Action Gate` → real **OpenCode** single-harness vertical slice → evidence-gap verification & SHA-256 `Verifiable Receipt`.
+- **M1 (Done — Prototype 1)**: Linux/WSL2 OS Sandbox (`bwrap` / `unshare`) + 5-test positive/negative runtime probe → `Pre-Action Gate` → real **OpenCode** single-harness vertical slice (Git & non-Git L3 verified) → evidence-gap verification & offline SHA-256 `Verifiable Receipt`.
 - **M2–M4**: Profile DAG + Skill lifecycle + AUDN Memory + **DSH** adapter (M2) → API-First Web/Mobile PWA & MCP (M3) → macOS/Claude/Codex & `v1.0.0` release (M4).
 
 ```bash
-# Run the quick baseline health check (Python 3.11+, ruff, pytest)
+# Quick baseline health check (Python 3.11+, ruff, non-real-harness pytest)
 ./.agents/scripts/init.sh
+
+# Prototype 1 CLI commands (all support --json)
+agateon probe --json
+agateon run-proto --workspace <dir> --db <db> --receipt <receipt.json> --json
+agateon verify-receipt --receipt <receipt.json> --db <db> --json
 ```
 
 ## License

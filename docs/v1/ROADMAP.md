@@ -6,13 +6,13 @@
 
 - [x] **M0：仓库断代整改与分布式研发基座落地**（方案 A：旧版永久保留于 `release/v0.90` 与 `v0.90.0` tag；`main` 干净断代为全新 `v1.0.0` 结构；`dev/auto-dev` 运行 `.agents/PROTOCOL.md`）
   - [x] 全新 `src/agateon/`、`tests/`、`docs/v1/` 目录结构
-  - [x] 冻结 `docs/v1/PRODUCT-BASELINE.md` 与 `docs/v1/ARCHITECTURE-AND-PROTO1.md`
+  - [x] 冻结 `docs/v1/PRODUCT-BASELINE.md`、`docs/v1/SYSTEM-TECH-SPEC.md` 与 `docs/v1/ARCHITECTURE-AND-PROTO1.md`
   - [x] 落地 `.agents/` 分布式基座（`PROTOCOL.md` v6.2 含 Gemini/DSH/OpenCode 三适配器、`PLAYBOOK.md`、`scripts/init.sh`、`lock.json` v2）与 `ci.yml` / `auto-pr.yml`（已开启自动 PR 合流与 `lint-and-test` 门禁）
-- [ ] **M1（Goal G1 / Prototype 1）：Linux/WSL2 + OpenCode 可信核心闭环**
-  - [ ] Step 1：OS 沙箱封装 + 正反向 5 项越权探针 + Git Worktree（`.git` 保护）与非 Git 暂存隔离
-  - [ ] Step 2：SQLite WAL 哈希链账本 + `Pre-Action Gate`（不可伪造原子 `ActionGrant` + 本地 Mock 外部通道验证）
-  - [ ] Step 3：`HarnessAdapter` 协议 + 无污染 `SKILL.md` 注入 + 真实 **OpenCode** 端到端垂直切片实测
-  - [ ] Step 4：`OutcomeContract` 三层来源 + 4 字段证据缺口 Tier 1/2 验证 + `Verifiable Receipt` 离线验真
+- [x] **M1（Goal G1 / Prototype 1）：Linux/WSL2 + OpenCode 可信核心闭环**（已合入 `main` @ `2be7122a`，L3 实测证据见 `.agents/current/L3-EVIDENCE.md`）
+  - [x] Step 1：OS 沙箱封装（`bwrap` 优先 / `unshare` 回退）+ 正反向 5 项越权探针 + Git Worktree（`.git` 只读保护）与非 Git CoW 暂存隔离
+  - [x] Step 2：SQLite WAL 哈希链账本 + `Pre-Action Gate`（不可伪造 HMAC-SHA256 原子 `ActionGrant` + 本地 Mock HTTP 20 线程并发安全验证）
+  - [x] Step 3：`HarnessAdapter` 协议 + 无污染 `SKILL.md` 注入剥离 + 真实 **OpenCode 1.19.6** Git 与非 Git 双闭环 L3 实测通过
+  - [x] Step 4：`OutcomeContract` 三层来源 + 4 字段证据缺口 Tier 1/2 验证 + `Verifiable Receipt` 离线验真 + 全仓 AST 依赖倒置守卫与 CLI 组合根
 - [ ] **M2（Goal G2）：Profile 任务流、Skill 生命周期、三层记忆与 DSH 接入**
   - [ ] 6 要素 `Profile` DAG 编排与动态 `PlanRevision` 重排
   - [ ] 空白 Harness 的 `SKILL.md` 调研、整改体检与四态生命周期（`candidate → experimental → verified → revoked`）
