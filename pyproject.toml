@@ -42,4 +42,5 @@ testpaths = ["tests"]
 markers = [
   "security: OS sandbox and Pre-Action Gate security tests",
   "real_harness: tests requiring a real installed harness (e.g. opencode)",
+  "contract(clause_id): executable Goal contract clause mapping (e.g. G2-C1)",
 ]
