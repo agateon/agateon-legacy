@@ -27,6 +27,7 @@ from agateon.domain.models import (
     ContractClause,
     Evidence,
     OutcomeContract,
+    RiskLevel,
     SandboxPolicy,
     SandboxProbeReport,
     SandboxStatus,
@@ -46,6 +47,10 @@ def _utc_now_iso() -> str:
 
 def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
+
+
+class SandboxEnforcementError(RuntimeError):
+    """Raised when OS sandbox probe fails or blocks execution (never falls back to bare host)."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -203,6 +208,7 @@ class PrototypeFlowRunner:
         verifiers: Sequence[Verifier] = (),
         extra_evidence: Sequence[Evidence] = (),
         allow_network: bool = False,
+        allow_degraded_no_sandbox: bool = False,
         minimal_credential_mounts: Sequence[str] = (),
         minimal_env: dict[str, str] | None = None,
         timeout_seconds: float = 30.0,
@@ -236,6 +242,42 @@ class PrototypeFlowRunner:
                 "net_isolated": probe_report.net_isolated,
             },
         )
+
+        # Hard sandbox enforcement: NEVER fall back to unsandboxed host execution on FAIL/BLOCKED.
+        has_high_risk_clause = any(c.risk == RiskLevel.HIGH for c in contract.clauses)
+        has_script_skill = any(
+            bool(skill.declared_permissions.get("scripts", False)) for skill, _ in skills
+        )
+        block_reason = ""
+        if probe_report.status in {SandboxStatus.FAIL, SandboxStatus.BLOCKED}:
+            block_reason = (
+                f"OS sandbox probe returned {probe_report.status.value} "
+                f"(backend={probe_report.backend}); refusing unsandboxed execution."
+            )
+        elif probe_report.status == SandboxStatus.DEGRADED and (
+            has_high_risk_clause or has_script_skill
+        ):
+            block_reason = (
+                f"OS sandbox is DEGRADED (backend={probe_report.backend}); "
+                "high-risk clauses or script skills are BLOCKED."
+            )
+        elif probe_report.backend == "none" and not allow_degraded_no_sandbox:
+            block_reason = (
+                "No OS sandbox backend available (backend=none) and "
+                "allow_degraded_no_sandbox is False; refusing unsandboxed execution."
+            )
+
+        if block_reason:
+            storage.append_event(
+                goal_id,
+                "sandbox_execution_blocked",
+                {
+                    "backend": probe_report.backend,
+                    "status": probe_report.status.value,
+                    "reason": block_reason,
+                },
+            )
+            raise SandboxEnforcementError(block_reason)
 
         run_id = f"run-{uuid.uuid4().hex[:10]}"
         ws = isolator.prepare(source_dir, run_id)
@@ -287,10 +329,9 @@ class PrototypeFlowRunner:
                 hide_host_home=True,
             )
             wrapped_cmd = (
-                sandbox.wrap_command(cmd, policy)
-                if probe_report.status in {SandboxStatus.PASS, SandboxStatus.DEGRADED}
-                and probe_report.backend != "none"
-                else cmd
+                cmd
+                if probe_report.backend == "none" and allow_degraded_no_sandbox
+                else sandbox.wrap_command(cmd, policy)
             )
             proc = subprocess.run(
                 wrapped_cmd,
