@@ -108,7 +108,7 @@ tasks:
   - id: T006
     milestone: M1-Step4
     title: 实现三层来源 OutcomeContract 与 4 字段证据缺口分级验证引擎
-    status: IN_REVIEW
+    status: DONE
     depends_on: [T004, T005]
     context_files:
       - docs/v1/SYSTEM-TECH-SPEC.md
