@@ -9,6 +9,7 @@ tasks:
     context_files:
       - .agents/PROTOCOL.md
       - .agents/PLAYBOOK.md
+      - docs/v1/SYSTEM-TECH-SPEC.md
       - docs/v1/ARCHITECTURE-AND-PROTO1.md
     bdd_criteria:
       - ".agents/current/ 包含 GOAL.md、TASKS.yaml、HANDOFF.md、PROGRESS.jsonl"
@@ -24,6 +25,7 @@ tasks:
     depends_on: [T000]
     context_files:
       - docs/v1/PRODUCT-BASELINE.md
+      - docs/v1/SYSTEM-TECH-SPEC.md
       - docs/v1/ARCHITECTURE-AND-PROTO1.md
       - .agents/PLAYBOOK.md
     bdd_criteria:
@@ -40,6 +42,7 @@ tasks:
     status: TODO
     depends_on: [T001]
     context_files:
+      - docs/v1/SYSTEM-TECH-SPEC.md
       - docs/v1/ARCHITECTURE-AND-PROTO1.md
       - .agents/PLAYBOOK.md
     bdd_criteria:
@@ -57,6 +60,7 @@ tasks:
     status: TODO
     depends_on: [T002]
     context_files:
+      - docs/v1/SYSTEM-TECH-SPEC.md
       - docs/v1/ARCHITECTURE-AND-PROTO1.md
       - .agents/PLAYBOOK.md
     bdd_criteria:
@@ -73,6 +77,7 @@ tasks:
     status: TODO
     depends_on: [T001]
     context_files:
+      - docs/v1/SYSTEM-TECH-SPEC.md
       - docs/v1/ARCHITECTURE-AND-PROTO1.md
       - .agents/PLAYBOOK.md
     bdd_criteria:
@@ -89,6 +94,7 @@ tasks:
     status: TODO
     depends_on: [T003, T004]
     context_files:
+      - docs/v1/SYSTEM-TECH-SPEC.md
       - docs/v1/ARCHITECTURE-AND-PROTO1.md
       - .agents/PLAYBOOK.md
     bdd_criteria:
@@ -105,6 +111,7 @@ tasks:
     status: TODO
     depends_on: [T004, T005]
     context_files:
+      - docs/v1/SYSTEM-TECH-SPEC.md
       - docs/v1/ARCHITECTURE-AND-PROTO1.md
       - .agents/PLAYBOOK.md
     bdd_criteria:
@@ -117,11 +124,13 @@ tasks:
 
   - id: T999
     milestone: M1-L3-Gate
+    node_requirement: local_opencode  # 仅限已安装真实 opencode 的本地 Linux/WSL2 节点认领；云端无 opencode 节点遇到仅剩 T999 时应 SKIP
     title: L3 真实 Linux/WSL2 + 真实 OpenCode 端到端实测验收与证据落盘
     status: TODO
     depends_on: [T006]
     context_files:
       - .agents/current/GOAL.md
+      - docs/v1/SYSTEM-TECH-SPEC.md
       - docs/v1/ARCHITECTURE-AND-PROTO1.md
     bdd_criteria:
       - "在真实 Linux/WSL2 环境运行真实 opencode 完成 Git 与非 Git 各 1 条完整任务"
