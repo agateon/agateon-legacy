@@ -144,7 +144,7 @@ tasks:
     milestone: M1-L3-Gate
     node_requirement: local_opencode  # 仅限已安装真实 opencode 的本地 Linux/WSL2 节点认领；云端无 opencode 节点遇到仅剩 T999 时应 SKIP
     title: L3 真实 Linux/WSL2 + 真实 OpenCode 端到端实测验收与证据落盘
-    status: IN_REVIEW
+    status: DONE
     depends_on: [T007]
     context_files:
       - .agents/current/GOAL.md
