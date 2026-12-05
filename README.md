@@ -2,9 +2,9 @@
 
 **Open-Domain, Goal-Driven, Verifiable Control Plane Above AI Harnesses.**
 
-[中文文档 (README.zh-CN.md)](README.zh-CN.md) · [Product Design Baseline](docs/v1/PRODUCT-BASELINE.md) · [Architecture & Prototype 1](docs/v1/ARCHITECTURE-AND-PROTO1.md) · [Roadmap](docs/v1/ROADMAP.md)
+[中文文档 (README.zh-CN.md)](README.zh-CN.md) · [Product Design Baseline](docs/v1/PRODUCT-BASELINE.md) · [System Tech Spec](docs/v1/SYSTEM-TECH-SPEC.md) · [Architecture & Prototype 1](docs/v1/ARCHITECTURE-AND-PROTO1.md) · [Roadmap](docs/v1/ROADMAP.md)
 
-> **v1.0.0 Clean-Slate Rebuild**: `main` is the clean-slate `v1.0.0` architecture (**M0** complete, entering **M1 / Prototype 1**). Legacy `v0.90.0` is permanently preserved on branch [`release/v0.90`](https://github.com/randomgitsrc/agateon/tree/release/v0.90) and tag [`v0.90.0`](https://github.com/randomgitsrc/agateon/releases/tag/v0.90.0).
+> **v1.0.0 Clean-Slate Rebuild**: `main` is the clean-slate `v1.0.0` architecture (**M0–M1 / Prototype 1** complete, entering **M2**). Legacy `v0.90.0` is permanently preserved on branch [`release/v0.90`](https://github.com/randomgitsrc/agateon/tree/release/v0.90) and tag [`v0.90.0`](https://github.com/randomgitsrc/agateon/releases/tag/v0.90.0).
 
 ---
 
@@ -71,7 +71,7 @@ agateon/
     └── integration/                  # End-to-end Git, non-Git & real-harness vertical slices
 ```
 
-**Strict acyclic dependency flow**: `domain` ← `plugins` / `storage` ← `isolation` / `adapters` ← `control` ← `cli` / `api` / `mcp`.
+**Strict dependency inversion (enforced by AST CI guard)**: `control/` depends only on `domain/` and `plugins/` port Protocols; `storage/`, `isolation/`, and `adapters/` implement ports and never import one another; `cli/` (and M3 `api/`) acts as the composition root.
 
 ---
 
@@ -79,12 +79,17 @@ agateon/
 
 Agateon v1.0.0 is built incrementally in small, verifiable vertical slices:
 - **M0 (Done)**: Clean-slate repository layout, frozen docs, `.agents/` distributed dev foundation & CI.
-- **M1 (Next — Prototype 1)**: Linux/WSL2 OS Sandbox + 5-test positive/negative runtime probe → `Pre-Action Gate` → real **OpenCode** single-harness vertical slice → evidence-gap verification & SHA-256 `Verifiable Receipt`.
+- **M1 (Done — Prototype 1)**: Linux/WSL2 OS Sandbox (`bwrap` / `unshare`) + 5-test positive/negative runtime probe → `Pre-Action Gate` → real **OpenCode** single-harness vertical slice (Git & non-Git L3 verified) → evidence-gap verification & offline SHA-256 `Verifiable Receipt`.
 - **M2–M4**: Profile DAG + Skill lifecycle + AUDN Memory + **DSH** adapter (M2) → API-First Web/Mobile PWA & MCP (M3) → macOS/Claude/Codex & `v1.0.0` release (M4).
 
 ```bash
-# Run the quick baseline health check (Python 3.11+, ruff, pytest)
+# Quick baseline health check (Python 3.11+, ruff, non-real-harness pytest)
 ./.agents/scripts/init.sh
+
+# Prototype 1 CLI commands (all support --json)
+agateon probe --json
+agateon run-proto --workspace <dir> --db <db> --receipt <receipt.json> --json
+agateon verify-receipt --receipt <receipt.json> --db <db> --json
 ```
 
 ## License

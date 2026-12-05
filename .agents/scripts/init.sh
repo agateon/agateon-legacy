@@ -43,7 +43,10 @@ fi
 echo "[init] Running ruff check..."
 $RUFF_CMD check src tests
 
+echo "[init] Running repo hygiene check..."
+python3 .agents/scripts/hygiene_check.py
+
 echo "[init] Running baseline pytest (non-real-harness)..."
-$PYTEST_CMD -q -m "not real_harness"
+$PYTEST_CMD -q -m "not real_harness" --durations=5
 
 echo "[init] Baseline healthy."

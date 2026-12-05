@@ -44,7 +44,7 @@
 ## 2. 六边形分层架构与轻量插件扩展策略（吸收 Cordis 精华、拒绝重型 IoC）
 
 ### 2.1 对 Cordis 插件化思想的理性取舍
-- **吸收什么**：清晰可扩展的 4 个扩展缝（`HarnessAdapter`、`SandboxBackend`、`WorkspaceIsolator`、`Verifier`），通过标准 Python `typing.Protocol` + 轻量 `ExtensionRegistry`（支持 `importlib.metadata.entry_points` 发现与显式 `startup/teardown` 生命周期）注册，彻底消除 `if harness == ...` 硬编码蔓延。
+- **吸收什么**：清晰可扩展的 5 类核心端口（`HarnessAdapter`、`SandboxBackend`、`WorkspaceIsolator`、`Verifier`、`StoragePort`），通过标准 Python `typing.Protocol` + 轻量 `ExtensionRegistry`（支持 `importlib.metadata.entry_points` 发现与显式 `startup/teardown` 生命周期）注册，彻底消除 `if harness == ...` 硬编码蔓延。
 - **拒绝什么**：不引入动态 IoC 容器、运行时热重载插件虚拟机或私有插件 DSL。安全关键的控制面治理逻辑（`OutcomeContract`、`Pre-Action Gate`、哈希链账本、分级验收裁决）必须保持静态可审、显式清晰、零魔法。
 
 ### 2.2 模块布局与严格单向无环依赖
@@ -52,7 +52,7 @@
 ```text
 src/agateon/
 ├── domain/             # 纯净的 9 个一等领域模型与不可变值对象（零 I/O、零外部依赖）
-├── plugins/            # 4 类扩展 Protocol + 轻量 ExtensionRegistry（支持 entry_points）
+├── plugins/            # 5 类核心端口 Protocol + 轻量 ExtensionRegistry（支持 entry_points）
 ├── storage/            # SQLite WAL、Schema 迁移、SHA-256 哈希链账本与离线验真
 ├── isolation/          # OS 沙箱后端（Linux bwrap/unshare、预留 macOS Seatbelt）、5 项正反向探针、工作区隔离器
 ├── adapters/           # 薄 Harness 适配器（OpenCode、测试桩 ScriptHarness、后续 DSH/Claude/Codex）与 CmdStream IR

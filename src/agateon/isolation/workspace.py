@@ -321,17 +321,19 @@ class GitWorktreeIsolator:
             shutil.rmtree(run_root, ignore_errors=True)
             raise RuntimeError(f"git worktree add failed: {add_proc.stderr.strip()}")
 
-        baseline_hashes = _snapshot_files(source_resolved, ignore_git=True)
+        source_baseline_hashes = _snapshot_files(source_resolved, ignore_git=True)
+        baseline_hashes = _snapshot_files(working_dir, ignore_git=True)
         worktree_git_file = (working_dir / ".git").resolve()
 
-        # Sync any dirty/untracked files from source_dir? No: worktree starts from HEAD;
-        # verify clean baseline against HEAD vs source_dir by recording source_dir snapshot.
+        # Track source_dir baseline separately from the clean HEAD worktree baseline so
+        # uncommitted/untracked user files in source_dir are never treated as worker deletions.
         metadata: dict[str, Any] = {
             "run_root": str(run_root),
             "base_head": base_head,
             "main_git_dir": str(main_git_dir),
             "worktree_git_file": str(worktree_git_file),
             "source_tree_hash": hash_directory_tree(source_resolved),
+            "source_baseline_hashes": source_baseline_hashes,
             "sandbox_readonly_paths": (
                 str(source_resolved),
                 str(main_git_dir),
@@ -377,24 +379,14 @@ class GitWorktreeIsolator:
         working_dir = Path(ws.working_dir).resolve()
         normalized_strips = _normalize_strip_paths(strip_paths)
 
-        # Verify main repo HEAD has not moved unexpectedly.
+        # Verify main repo HEAD and source_dir have not moved concurrently since prepare().
         head_proc = _run_git(source_dir, ["rev-parse", "HEAD"])
         current_head = head_proc.stdout.strip() if head_proc.returncode == 0 else ""
         base_head = str(ws.metadata.get("base_head", ""))
-        conflicts = _detect_source_conflicts(source_dir, ws.baseline_hashes, ignore_git=True)
+        source_baseline = ws.metadata.get("source_baseline_hashes", ws.baseline_hashes)
+        conflicts = _detect_source_conflicts(source_dir, source_baseline, ignore_git=True)
         if base_head and current_head != base_head:
             conflicts = sorted(set(conflicts) | {".git/HEAD"})
-
-        if conflicts:
-            return WriteBackResult(
-                applied=False,
-                conflict_files=tuple(conflicts),
-                backup_ref=None,
-                message=(
-                    f"Concurrent modification detected in source_dir ({len(conflicts)} conflict(s)); "
-                    "write-back aborted."
-                ),
-            )
 
         current_working = _snapshot_files(working_dir, ignore_git=True)
         diff = _compute_diff(
@@ -402,6 +394,21 @@ class GitWorktreeIsolator:
             current_working,
             strip_paths=normalized_strips,
         )
+        # Protect uncommitted/untracked local edits in source_dir on paths touched by worker.
+        for rel in (*diff.added, *diff.modified, *diff.deleted):
+            if source_baseline.get(rel) != ws.baseline_hashes.get(rel):
+                conflicts = sorted(set(conflicts) | {rel})
+
+        if conflicts:
+            return WriteBackResult(
+                applied=False,
+                conflict_files=tuple(conflicts),
+                backup_ref=None,
+                message=(
+                    f"Concurrent or uncommitted modification conflict in source_dir "
+                    f"({len(conflicts)} conflict(s)); write-back aborted."
+                ),
+            )
         run_root = Path(ws.metadata.get("run_root", working_dir.parent))
         backup_dir = run_root / "backup"
         _apply_controlled_write_back(

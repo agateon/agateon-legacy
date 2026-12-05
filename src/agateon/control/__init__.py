@@ -14,6 +14,7 @@ from agateon.control.flow import (
     PrototypeFlowRunner,
     PrototypeRunResult,
     ReceiptVerificationResult,
+    SandboxEnforcementError,
     verify_receipt_offline,
 )
 from agateon.control.gate import (
@@ -45,6 +46,7 @@ __all__ = [
     "PrototypeFlowRunner",
     "PrototypeRunResult",
     "ReceiptVerificationResult",
+    "SandboxEnforcementError",
     "SkillInjectionManifest",
     "SkillProvisioner",
     "SkillSupplyChainError",
