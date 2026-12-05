@@ -3,5 +3,9 @@
 - **Goal**: `G1`（Agateon v1.0.0 Prototype 1 — Linux/WSL2 + OpenCode 可信核心闭环）
 - **Branch**: `dev/auto-dev`
 - **Last Action**:
-  - 槽位 `Agateon_gxw_15`（epoch 13）完成 **`T006`** 跨轮独立评审并置 **`DONE`**：逐行核验 `src/agateon/control/contract.py`、`src/agateon/control/assurance.py` 及 `tests/unit/test_contract_and_assurance.py`（三层来源区分、仅人类可生成带 `parent_hash` 的新版本、高风险未确认假设升级 Human Inbox、4 字段 `Evidence` 缺口阻断防假 `PASS`、`Tier2ReviewPlan` 聚焦缺口与高风险抽查、零跨层导入 AST 守卫；无 `@skip`/弱化断言）；确认 `3870b45f` 云端 `Agateon v1 CI` Run #25 `completed / success`，本地 `./.agents/scripts/init.sh`（`42 passed in 3.82s`）与 `pytest tests/unit -v`（`30 passed in 0.27s`）全绿。
-- **Next Entry Point**: 下一轮节点认领 **`T007`**（实现 CLI 组合根装配与 `agateon probe`/`verify-receipt`/`run-proto --json`、全仓 AST 依赖倒置守卫、`VerifiableReceipt` 导出与离线验真、以及 Git/非 Git 两条完整端到端集成测试）。
+  - 槽位 `Agateon_gabc_20`（epoch 14）完成 **`T007`** 实施并置 **`IN_REVIEW`**：
+    - `src/agateon/control/flow.py`：实现 `PrototypeFlowRunner`（纯通过 `ExtensionRegistry` 端口编排 隔离→技能注入→沙箱执行→分级验证→剥离回写→Receipt 导出与 `kind=receipt` Artifact 登记）与 `verify_receipt_offline`（校验 SQLite 哈希链、head hash/seq 与 Receipt 文件 SHA-256 篡改检测）；
+    - `src/agateon/cli/{composition,main}.py`：实现 CLI 组合根装配与 `agateon probe`、`agateon verify-receipt`、`agateon run-proto`（均支持 `--json`）；
+    - `tests/unit/test_architecture_boundaries.py`：全仓 AST 依赖倒置守卫（覆盖 `domain`/`plugins`/`control`/`storage`/`isolation`/`adapters`）；
+    - `tests/integration/test_proto1_end_to_end.py`：跑通 Git 与非 Git 两条完整闭环、零 `.agents/` 污染校验、Receipt JSON 与 SQLite `events` 双篡改检出及 CLI `--json` 命令；实跑 `ruff check src tests` 零告警，`pytest -m "not real_harness" -v` `45 passed in 5.06s`。
+- **Next Entry Point**: 下一轮节点优先对 **`T007`** 执行跨轮独立评审（核查云端 CI 绿灯与测试 diff 后置 `DONE`）；`T007` 置 `DONE` 后，云端无 `opencode` 节点遇仅剩 `T999`（`node_requirement: local_opencode`）将自动 `SKIP`，等待本地 Linux/WSL2 OpenCode 节点执行 L3 实测收口。

@@ -10,6 +10,12 @@ from agateon.control.contract import (
     ContractMutationDeniedError,
     compute_contract_hash,
 )
+from agateon.control.flow import (
+    PrototypeFlowRunner,
+    PrototypeRunResult,
+    ReceiptVerificationResult,
+    verify_receipt_offline,
+)
 from agateon.control.gate import (
     ActionCategory,
     ActionProposal,
@@ -36,6 +42,9 @@ __all__ = [
     "GateDecision",
     "GoalAssuranceReport",
     "PreActionGate",
+    "PrototypeFlowRunner",
+    "PrototypeRunResult",
+    "ReceiptVerificationResult",
     "SkillInjectionManifest",
     "SkillProvisioner",
     "SkillSupplyChainError",
@@ -43,5 +52,6 @@ __all__ = [
     "compute_contract_hash",
     "compute_skill_sha256",
     "parse_skill_frontmatter",
+    "verify_receipt_offline",
     "verify_skill_package",
 ]
