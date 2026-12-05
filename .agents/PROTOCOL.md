@@ -168,7 +168,16 @@
 - Git 提交者：<GIT_USER_NAME> <<GIT_USER_EMAIL>>
 </node_config>
 
-<!-- 粘贴对应平台的 <harness_adapter platform="..."> 块 -->
+<!-- 适配层填写规则：
+  - 已知平台：直接引用 Layer 3 对应 Adapter（3A/3B/3C）的独立条款，不混入其他平台的规避项；
+  - 全新平台：仅声明本平台真实所需的配置与限制（无则不写），按以下四要素自填：
+-->
+<harness_adapter platform="<PLATFORM_ID>">
+- 命令与工具：<本平台的命令执行形态、超时或特有工具限制>
+- 工作区：<克隆或复用路径、仓外 TMPDIR 与仓内 Git 提交者配置>
+- 凭证与只读查询：<零交互 Git 认证方式 + 只读查锁与 CI 的查询方式>
+- 平台边界与能力：<本平台特有禁令 + 可传给 proto.py next --capabilities 的本地能力（无则遇 local_* 直接 SKIP）>
+</harness_adapter>
 
 <fast_lock_precheck>
 按适配器只读方式查询远端 `.agents/lock.json`（GitHub Contents API `Accept: application/vnd.github.raw`，禁用 `raw.githubusercontent.com`）：
