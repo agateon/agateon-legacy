@@ -88,7 +88,7 @@ tasks:
       - "新增 src/agateon/control/planner.py：支持预算内生成 PlanRevision v2... 动态改写未开始节点与下游输入"
       - "严格执行四类变更边界：上下文更新/预算内重排自主生效；目标扩张归档为 Follow-up Proposal；权限/风险扩张或超预算转 Human Inbox；已完成 WorkUnit 不可变"
       - "新增单测标记 @pytest.mark.contract('G2-C2') 覆盖重排、不可变守卫与四类边界"
-    status: TODO
+    status: IN_REVIEW
     depends_on: [T102]
     fail_count: 0
     review_rounds: 0
