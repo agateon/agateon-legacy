@@ -131,7 +131,7 @@ tasks:
       - "新增 src/agateon/control/memory.py：实现 user_preference / workspace_knowledge / capability_index 三层记忆的透明查询、更新、删除与写时 AUDN 冲突消解"
       - "同键重复写入幂等/更新不留脏重复，删除后不可检索，所有写入经哈希链账本留痕且零项目目录污染"
       - "新增单测标记 @pytest.mark.contract('G2-C4') 覆盖 AUDN 四动作与跨 Harness 共享检索"
-    status: IN_REVIEW
+    status: DONE
     depends_on: [T101]
     fail_count: 0
     review_rounds: 0
