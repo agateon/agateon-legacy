@@ -31,6 +31,7 @@ from agateon.domain.models import (
     CmdStreamEvent,
     HarnessCapabilities,
     IsolatedWorkspace,
+    SkillLifecycle,
     SkillPackage,
 )
 
@@ -261,6 +262,10 @@ class DshAdapter:
         """
         if not skills:
             return []
+
+        for sk in skills:
+            if sk.lifecycle_state == SkillLifecycle.REVOKED:
+                raise ValueError(f"Refusing to prepare REVOKED skill for DSH: {sk.skill_id}")
 
         working_root = Path(ws.working_dir).resolve()
         strip_paths: list[str] = [DSH_SKILL_DIR_RELPATH]

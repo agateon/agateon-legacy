@@ -207,9 +207,13 @@ def parse_dsh_json_line(line: str) -> CmdStreamEvent | None:
     # 2. Explicit exit signal events or exit_code fields.
     exit_code = extract_dsh_exit_code(payload)
     if exit_code is not None or raw_type in {"exit", "done", "session_end", "complete", "result"}:
+        status_str = str(payload.get("status") or "").strip().lower()
         reason = str(payload.get("reason") or payload.get("status") or "")
-        if exit_code is not None and exit_code != 0:
-            summary = f"exit_code={exit_code} ({reason})" if reason else f"exit_code={exit_code}"
+        if (exit_code is not None and exit_code != 0) or (
+            exit_code is None and status_str in {"error", "failed", "failure", "fatal", "timeout"}
+        ):
+            code_label = f"exit_code={exit_code}" if exit_code is not None else f"status={status_str}"
+            summary = f"{code_label} ({reason})" if reason else code_label
             return CmdStreamEvent(kind="error", summary=_truncate(summary), raw_type="exit_signal")
         code_val = 0 if exit_code is None else exit_code
         summary = f"exit_code={code_val} ({reason})" if reason else f"exit_code={code_val}"

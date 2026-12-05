@@ -13,9 +13,10 @@
   - [x] Step 2：SQLite WAL 哈希链账本 + `Pre-Action Gate`（不可伪造原子 `ActionGrant` + 本地 Mock HTTP 20 线程并发安全验证）
   - [x] Step 3：`HarnessAdapter` 协议 + 无污染 `SKILL.md` 注入剥离 + 真实 **OpenCode 1.19.6** Git 与非 Git 双闭环 L3 实测通过
   - [x] Step 4：`OutcomeContract` 三层来源 + 4 字段证据缺口 Tier 1/2 验证 + `Verifiable Receipt` 离线验真 + 全仓 AST 依赖倒置守卫与 CLI 组合根
-- [ ] **M2（Goal G2，进行中，范围锁定不动）：`Profile` 任务流、`Skill` 生命周期、三层记忆与 DSH 接入**
-  - [x] Phase 1（`T101`–`T105` 已完成）：SQLite WAL v2 与 Intent-Before-Dispatch、6 要素 `Profile` DAG、动态 `PlanRevision` 重排、`Skill` 静态扫描与四态生命周期、三层本地 AUDN 记忆库
-  - [ ] Phase 2（`T198` → `T106a`–`T108b` → `T998` → `T999`）：Phase 1 红队检查点、接入第二家真实 Harness **DSH（DeepSeekHarness）** 薄适配器、可选 Tier 3 异源交叉复核与 L3 真机验收
+- [x] **M2（Goal G2，L2 闭环已完成，待本地节点 `T999` 完成 L3 真机验收后合入 `main`）：`Profile` 任务流、`Skill` 生命周期、三层记忆与 DSH 接入**
+  - [x] Phase 1（`T101`–`T105`、`T198` 已完成，`last_gate_sha=59dd433e`）：SQLite WAL v2 与 Intent-Before-Dispatch、6 要素 `Profile` DAG、动态 `PlanRevision` 重排、`Skill` 静态扫描与四态生命周期、三层本地 AUDN 记忆库与 Phase 1 红队检查点
+  - [x] Phase 2 L2（`T106a`–`T108b`、`T998` 已完成）：第二家真实 Harness **DSH（DeepSeekHarness）** 薄适配器与 CmdStream IR、可选 Tier 3 异源交叉复核与单 Harness 诚实降级、CLI 组合根（`profile`/`skill`/`memory`/`run-flow`）与终态红队审计（7/7 契约条款 100% 映射）
+  - [ ] Phase 2 L3（`T999`，`node_requirement: local_opencode`）：本地真实 Linux/WSL2 OS 沙箱 + 真实 OpenCode/DSH 端到端验收与证据落盘
 - [ ] **M3（Goal G3，已按系统校准重排）：本地零信任安全闭环 + 日常高频可用 + 极简 API 与单页焦点工作台**
   - [ ] **本地零信任网络与凭证闭环**：沙箱外轻量 LLM 域名白名单 Egress/Auth Proxy（让联网 OpenCode / DSH 运行在 `--unshare-net` 断网空间，执行沙箱内零凭证文件，补齐 M1/M2 的 `net_isolated: false` 缺口）
   - [ ] **日常零摩擦双轨与活项目保护**：一等 `Workspace` 聚合与跨 Goal 并发写互斥锁、`Fast-Path`（0 额外控制面 LLM 调用税、`NFR-06`）与 `Contract-Path` 双轨、`auto_writeback: false` 零破坏试运行、以及多 `PlanRevision` 指针化上下文装配
@@ -36,4 +37,4 @@
 4. **Harness-First 与调用税红线**：不强求裸 LLM API Key；优先驱动 Harness 原生能力，控制面确定性掌握状态机、写锁、隔离、门禁、干预回执与验证；强制遵守 `NFR-06`（`Fast-Path` 额外控制面调用 = 0，`Contract-Path` 前置 ≤ 1 次）。
 5. **诚实安全与验证口径**：目录分离不等于安全边界（须 OS 沙箱 5 项探针 + 沙箱外 Egress/Auth Proxy 凭证不进沙箱）；静态扫描只是风险降低措施；Tier 2 是单 Harness 隔离上下文复核而非绝对独立；单 Harness 完整可用，异源复核为可选增强。
 6. **外部输入零信任与结构分权**：不做 24×7 常驻群聊 LLM Router，不默认开启无授权后台投机执行，不引入高误报的语义 Watchdog；外部信息可多路接入，但执行权限、契约升版与干预回执必须由控制面代码确定性把关。
-7. **分阶段实测锁定**：M1 已完成 Linux/WSL2 + OpenCode 实测，M2 正在完成 DSH 与核心控制面闭环，M3 优先打通 Egress/Auth Proxy + 日常双轨 + 极简单页闭环，`DeterministicScriptHarness` 仅作自动化测试桩，不替代真实 Harness 验收。
+7. **分阶段实测锁定**：M1 已完成 Linux/WSL2 + OpenCode 实测，M2 已完成 L2 闭环待 `T999` 本地 L3 实测，M3 优先打通 Egress/Auth Proxy + 日常双轨 + 极简单页闭环，`DeterministicScriptHarness` 仅作自动化测试桩，不替代真实 Harness 验收。
