@@ -105,7 +105,7 @@ flowchart TB
 | **FR-06 OS 沙箱运行时探针与降级红线** | §5.1–5.2 | 启动期执行正向对照 + 5 项反向越权实测（写原目录拒、敏感 `$HOME` 隐藏、默认断网、孙进程继承、SIGKILL 零残留），判定 `PASS / DEGRADED / FAIL / BLOCKED`；无 OS 沙箱时严禁假称已隔离，高风险任务与含脚本第三方 Skill 硬性阻断。 |
 | **FR-07 `Pre-Action Gate` 与不可伪造原子授权** | §5.2, §6.1 | 区分预授权有界操作（零打扰放行）、超预期操作与未授权高风险外部写操作；控制面签发 HMAC-SHA256 不可伪造 `ActionGrant`（scope/有效期/预算/一键撤销），SQLite 原子扣减预算，对**经控制面注册/托管的外部动作通道**在模型之外物理拦截转 `Human Inbox`（M1 不承诺拦截联网自由 Shell 进程的任意外联，详见 §3.2）。 |
 | **FR-08 四类变更边界与注意力保护** | §6.1–6.2 | 上下文更新与预算内计划调整全自主生效；目标扩张**严禁静默执行也不弹窗打断**，自动归档为 `Follow-up Proposal` 附于交付凭证；权限/风险扩张强制转 `Human Inbox`；支持 CmdStream 实时轨迹与存活/空转灯、`followup`、`steer_now` 与 Kill Switch。 |
-| **FR-09 效果导向分级验证与终态验收** | §4.2 | 单 Harness 完整可用，异源复核为可选增强；`Tier 1` 确定性校验输出 4 字段 `Evidence`（`executed / scope_covered / claims_proven / uncovered_gaps`）；`Tier 2` 单 Harness 隔离上下文复核聚焦 `uncovered_gaps` + 高风险条款与关键证据抽查；`Tier 3` 代码层强制校验 `reviewer_harness_id != worker_harness_id`；复核遵循 P0/P1 清零即放行、P2/P3 记凭证不循环的停止规则；全绿前强制回归 `OutcomeContract` 做 Goal 级终态验收。 |
+| **FR-09 效果导向分级验证与终态验收** | §4.2 | 单 Harness 完整可用，异源复核为可选增强；`Tier 1` 确定性校验输出 4 字段 `Evidence`（`executed / scope_covered / claims_proven / uncovered_gaps`）；`Tier 2` 单 Harness 隔离上下文复核聚焦 `uncovered_gaps` + 高风险条款与关键证据抽查；`Tier 3` 代码层强制校验 `reviewer_harness_id != worker_harness_id`（或不同模型家族）；复核遵循 P0/P1 清零即放行、P2/P3 记凭证不循环的停止规则；全绿前强制回归 `OutcomeContract` 做 Goal 级终态验收。 |
 | **FR-10 厂商中立三层本地记忆** | §3.4 | 本地 SQLite 存储用户偏好/情景、项目工作区知识、已验证能力索引三层记忆，写时执行 AUDN 冲突消解，跨 Harness 共享且用户完全透明可查、可编辑、可删除。 |
 | **FR-11 不可篡改审计账本、轻量度量与双收件箱** | §6.3 | SQLite WAL 持久化 SHA-256 哈希链事件账本（`prev_hash`/`event_hash`），在 `Attempt` 与 `CmdStream` 中顺手采集可选 `usage`（token/耗时，宿主未暴露时如实标 `unavailable`）与 `revision_count` 写入 `Verifiable Receipt`；同库持久化 `Human Inbox` 与 `Agent/Runner Inbox`；`Runner` 协议本地优先、为未来跨机接入留口。 |
 | **FR-12 API-First 多端接口与响应式工作台** | §7 | 完备 `/api/v1/*` + OpenAPI 3.1 + SSE（全写操作支持 `Idempotency-Key` 与结构化错误码）；一等 CLI（`--json`）；极薄 MCP（5 工具）；低噪 Webhook；桌面 + 手机 PWA 四视图工作台（行动流 / 多项目泳道时间轴 / 能力与记忆库 / 环境配置）。 |
@@ -237,7 +237,7 @@ erDiagram
 | **核心概念 3** | **`Skill`** | 给底层 Harness 用的 AAIF `SKILL.md` 执行装备；含来源、锁定版本/SHA-256、声明权限与四态生命周期（`candidate→experimental→verified→revoked`） | `skills` |
 | **核心概念 4** | **`PlanRevision`** | 挂在 `Goal` 下的活任务流 DAG 版本（`v1, v2...`）；已完成节点不可变 | `plan_revisions` |
 | **核心概念 5** | **`WorkUnit`** | 有界执行单元，绑定局部目标、上游 `Artifact` 输入与权限范围 | `work_units` |
-| **核心概念 6** | **`Attempt`** | 某 `WorkUnit` 在特定 `Runner + Harness + Sandbox` 上的一次不可变执行尝试 | `attempts` |
+| **核心概念 6** | **`Attempt`** | 某 `WorkUnit` 在特定 `Runner + Harness + Sandbox` 上的一次执行尝试（派发前先落 WAL `PENDING` 意图，终态后不可变，崩溃未闭环时收敛为 `UNKNOWN` 转 `InboxItem` 裁决） | `attempts` |
 | **核心概念 7** | **`Artifact`** | 开放域通用交付物（代码补丁、报告、PPT、视频、3D 模型、`Plan Manifest`、外部回执、交付凭证等）；实体存隔离区/输出目录，元数据与 SHA-256 入库 | `artifacts` |
 | **核心概念 8** | **`AssuranceRecord`** | 分 `work_unit` 与 `goal` 级的四态裁决记录，内含 4 字段 `Evidence` 列表与 `uncovered_gaps` | `assurance_records` |
 | **核心概念 9** | **`MemoryEntry`** | 厂商中立三层本地可控记忆，写时执行 AUDN 冲突消解 | `memory_entries` |
@@ -296,7 +296,7 @@ class StoragePort(Protocol):
 - **`OutcomeContract.clauses[]`**：`{"id", "text", "provenance": "user_explicit|model_derived|unconfirmed_assumption", "risk": "low|medium|high", "verifiable_by": [...]}`
 - **`SandboxProbeReport`**：`{"backend", "status": "PASS|DEGRADED|FAIL|BLOCKED", "fs_isolated": bool, "net_isolated": bool, "positive_controls": {...}, "escape_tests": {...}, "probed_at"}`
 - **`Evidence`**：`{"verifier_id", "executed": bool, "exit_code", "duration_ms", "scope_covered": [...], "claims_proven": [...], "uncovered_gaps": [...]}`
-- **`VerifiableReceipt`**：`{"receipt_version": 1, "goal_id", "contract_version", "contract_hash", "verdict", "clause_results", "unconfirmed_assumptions", "diff_summary", "artifact_ids", "follow_up_proposals", "ledger_head_hash", "event_count"}`
+- **`VerifiableReceipt`**：`{"receipt_version": 1, "goal_id", "contract_version", "contract_hash", "verdict", "clause_results", "unconfirmed_assumptions", "diff_summary", "artifact_ids", "follow_up_proposals", "usage", "revision_count", "ledger_head_hash", "event_count"}`
 
 ---
 
@@ -324,7 +324,7 @@ class StoragePort(Protocol):
 | 需求编号 | 蓝图来源 | 负责模块 | 端口 / 持久化落点 | 里程碑 | 工程验收方式 |
 | --- | --- | --- | --- | --- | --- |
 | **FR-01** | 蓝图 §1.4, §4.1 | `domain`, `control` | `goals`, `outcome_contracts` | M1 | 三类条款来源单测 + 缺工具不伪造完成测试 |
-| **FR-02** | 蓝图 §1.2, §2 | `plugins`, `adapters` | `HarnessAdapter` + `BrainProvider` | M1→M4 | OpenCode 真实能力探测与 `--format json` 实测（M1）；DSH（M2）；Claude/Codex（M4） |
+| **FR-02** | 蓝图 §1.2, §2 | `plugins`, `adapters` | `HarnessAdapter` + `BrainProvider` | M1→M4 | OpenCode 真实能力探测与 `--format json` 实测（M1）；DSH 与档位/策略旋钮行为级测试（M2）；Claude/Codex（M4） |
 | **FR-03** | 蓝图 §3.1–3.2, §4.1 | `control` | `profiles`, `plan_revisions`, `work_units` | M1→M2 | 线性流与动态重排单测（M1）；6 要素 Profile DAG 调度（M2） |
 | **FR-04** | 蓝图 §3.1, §3.3 | `control`, `adapters` | `skills` + `prepare_skills()` | M1→M2 | 无污染 `.agents/skills/` 注入与回写剥离实测（M1）；创造模式与四态晋升（M2） |
 | **FR-05** | 蓝图 §5.1–5.2 | `isolation` | `WorkspaceIsolator` (`git_worktree`/`staged_cow`/`ro_input_output`) | M1→M2 | `.git` 禁写 + 非 Git 并发冲突检测实测（M1）；超大目录 `Plan Manifest` 落盘（M2） |
@@ -333,7 +333,7 @@ class StoragePort(Protocol):
 | **FR-08** | 蓝图 §6.1–6.2 | `control`, `adapters` | `CmdStream` + `inbox_items` + `Follow-up Proposal` | M1→M2 | 目标扩张不打断测试 + CmdStream 卡死/空转识别 + `followup`/`steer_now`/急停 |
 | **FR-09** | 蓝图 §4.2 | `control`, `plugins` | `Verifier` + `assurance_records` | M1→M2 | 漏 `user_explicit` 条款绝不误判 `PASS` + Tier 2 缺口复核（M1）；可选 Tier 3（M2） |
 | **FR-10** | 蓝图 §3.4 | `control`, `storage` | `memory_entries` | M2 | 三层记忆写时 AUDN 冲突消解与跨 Harness 注入测试 |
-| **FR-11** | 蓝图 §6.3 | `storage` | `events`, `artifacts`, `inbox_items`, `Runner` | M1 | SHA-256 哈希链防篡改离线验真 + `VerifiableReceipt` 导出 |
+| **FR-11** | 蓝图 §6.3 | `storage` | `events`, `artifacts`, `inbox_items`, `Runner` | M1→M2 | SHA-256 哈希链防篡改离线验真 + `VerifiableReceipt` 导出（M2 含可选 `usage`/`revision_count` 摘要） |
 | **FR-12** | 蓝图 §7 | `cli`, `api`, `mcp`, `web` | REST `/api/v1/*`, SSE, CLI `--json`, MCP, PWA | M1→M3 | CLI 子集（M1）；API/SSE/MCP/Vue3 PWA 端到端实测（M3） |
 
 ### Prototype 1（M1）核心待实测验证清单
