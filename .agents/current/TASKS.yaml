@@ -1,7 +1,7 @@
 goal_id: G2
 milestone: M2
 protocol_version: "6.4"
-last_gate_sha: "59dd433e"
+last_gate_sha: "dfb39944"
 tasks:
   - id: T000
     milestone: M2
@@ -288,7 +288,7 @@ tasks:
       - "基于 git diff <last_gate_sha>...HEAD 做 Phase 2 安全与契约语义红队审计，发现 P0/P1 当轮修补回归"
       - "运行 python3 .agents/scripts/hygiene_check.py --strict-contracts 确认 7/7 条款 100% 映射、0 断链、0 陈旧口径"
       - "处置 hygiene_check.py 报出的孤儿/未引用 Markdown 文档（.agents/skills/README.md、web/README.md 等：纳入索引、归档或删除），并同步更新 README* 与 docs/v1/ROADMAP.md 勾选 M2"
-    status: IN_REVIEW
+    status: DONE
     depends_on: [T108b]
     fail_count: 0
     review_rounds: 0
