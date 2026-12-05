@@ -42,7 +42,7 @@ tasks:
       - "支持幂等 Schema 迁移，兼容既有 G1 数据库文件且所有写操作维持哈希链审计与 WAL 事务一致性"
       - "支持 Intent-Before-Dispatch：落盘 Attempt(status=PENDING) 与崩溃恢复收敛为 UNKNOWN 的持久化接口"
       - "AST 依赖倒置守卫与既有 47 条测试保持 100% 绿灯"
-    status: TODO
+    status: IN_REVIEW
     depends_on: [T000]
     fail_count: 0
     review_rounds: 0

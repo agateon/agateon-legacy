@@ -1,11 +1,13 @@
-"""SQLite WAL ledger, artifacts, unified dual inbox, and atomic ActionGrant store.
+"""SQLite WAL ledger, M2 entity persistence, dual inbox, and atomic ActionGrant store.
 
-Implements `StoragePort` and `GateStoragePort` from `agateon.plugins.protocols`:
-- WAL journal mode + idempotent schema migrations (NFR-01 / NFR-03)
+Implements `StoragePort`, `GateStoragePort`, and `ControlPlaneStoragePort`:
+- WAL journal mode + idempotent schema migrations (v1 -> v2, NFR-01 / NFR-03)
 - Append-only SHA-256 hash-chain audit `events` with offline verification
 - `artifacts` metadata store anchored by SHA-256
 - Unified dual inbox (`inbox_items`: Human Inbox + Agent/Runner Inbox)
 - Single-statement atomic SQL budget deduction for `action_grants`
+- M2 persistence: `profiles`, `skills`, `plan_revisions`, `work_units`, `memory_entries`,
+  and Intent-Before-Dispatch `attempts` (`PENDING` -> terminal / crash `UNKNOWN` recovery)
 
 Strict hexagonal boundary:
 - Only imports from standard library and `agateon.domain` / `agateon.plugins`.
@@ -27,13 +29,24 @@ from typing import Any
 from agateon.domain.models import (
     ActionGrant,
     Artifact,
+    Attempt,
     InboxItem,
     InboxKind,
     InboxType,
     LedgerEvent,
+    MemoryEntry,
+    MemoryLayer,
+    PlanRevision,
+    Profile,
+    SandboxStatus,
+    SkillLifecycle,
+    SkillPackage,
+    WorkUnit,
+    WorkUnitStatus,
 )
 
 GENESIS_HASH = "0" * 64
+VALID_TERMINAL_ATTEMPT_STATUSES = {"COMPLETED", "FAILED", "UNKNOWN"}
 
 _SCHEMA_V1_SQL = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -98,12 +111,88 @@ CREATE TABLE IF NOT EXISTS inbox_items (
 CREATE INDEX IF NOT EXISTS idx_inbox_items_filter ON inbox_items(goal_id, inbox_type, status);
 """
 
+_SCHEMA_V2_SQL = """
+CREATE TABLE IF NOT EXISTS profiles (
+    profile_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    spec_json TEXT NOT NULL,
+    lifecycle_state TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_profiles_lifecycle ON profiles(lifecycle_state);
+
+CREATE TABLE IF NOT EXISTS skills (
+    skill_id TEXT PRIMARY KEY,
+    name TEXT NOT NULL,
+    source_uri TEXT NOT NULL,
+    pinned_version TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    declared_permissions_json TEXT NOT NULL,
+    lifecycle_state TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_skills_lifecycle ON skills(lifecycle_state);
+
+CREATE TABLE IF NOT EXISTS plan_revisions (
+    revision_id TEXT PRIMARY KEY,
+    goal_id TEXT NOT NULL,
+    version INTEGER NOT NULL,
+    graph_json TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_plan_revisions_goal_id ON plan_revisions(goal_id, version);
+
+CREATE TABLE IF NOT EXISTS work_units (
+    unit_id TEXT PRIMARY KEY,
+    revision_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    status TEXT NOT NULL,
+    profile_snapshot_json TEXT NOT NULL,
+    scope_grant_json TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_work_units_revision_id ON work_units(revision_id);
+
+CREATE TABLE IF NOT EXISTS memory_entries (
+    entry_id TEXT PRIMARY KEY,
+    layer TEXT NOT NULL,
+    scope_key TEXT NOT NULL,
+    content TEXT NOT NULL,
+    source_ref TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_memory_layer_scope ON memory_entries(layer, scope_key);
+
+CREATE TABLE IF NOT EXISTS attempts (
+    attempt_id TEXT PRIMARY KEY,
+    unit_id TEXT NOT NULL,
+    runner_id TEXT NOT NULL,
+    harness_id TEXT NOT NULL,
+    sandbox_backend TEXT NOT NULL,
+    sandbox_probe_status TEXT NOT NULL,
+    injected_skill_hashes_json TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'PENDING',
+    exit_code INTEGER,
+    cmdstream_summary_json TEXT NOT NULL,
+    started_at TEXT NOT NULL,
+    finished_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_attempts_unit_id ON attempts(unit_id);
+CREATE INDEX IF NOT EXISTS idx_attempts_status ON attempts(status);
+"""
+
 
 def _utc_now_iso() -> str:
     return datetime.now(UTC).isoformat().replace("+00:00", "Z")
 
 
-def _canonical_json(data: dict[str, Any]) -> str:
+def _canonical_json(data: Any) -> str:
     return json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
@@ -164,7 +253,7 @@ def verify_sqlite_ledger_offline(db_path: Path) -> bool:
 
 
 class SQLiteLedger:
-    """SQLite WAL storage implementing StoragePort and GateStoragePort."""
+    """SQLite WAL storage implementing StoragePort, GateStoragePort, and ControlPlaneStoragePort."""
 
     def __init__(self, db_path: Path | None = None) -> None:
         self._db_path = (db_path or default_db_path()).resolve()
@@ -199,8 +288,23 @@ class SQLiteLedger:
                     "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (1, ?)",
                     (_utc_now_iso(),),
                 )
+                conn.executescript(_SCHEMA_V2_SQL)
+                conn.execute(
+                    "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (2, ?)",
+                    (_utc_now_iso(),),
+                )
             finally:
                 conn.close()
+
+    def schema_versions(self) -> list[int]:
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                "SELECT version FROM schema_migrations ORDER BY version ASC"
+            ).fetchall()
+            return [int(r["version"]) for r in rows]
+        finally:
+            conn.close()
 
     def journal_mode(self) -> str:
         conn = self._connect()
@@ -585,3 +689,585 @@ class SQLiteLedger:
             ]
         finally:
             conn.close()
+
+    # ------------------------------------------------------------------
+    # M2: Profiles
+    # ------------------------------------------------------------------
+
+    def save_profile(self, profile: Profile) -> None:
+        updated_at = profile.updated_at or _utc_now_iso()
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE;")
+                conn.execute(
+                    "INSERT INTO profiles("
+                    "profile_id, name, version, spec_json, lifecycle_state, updated_at"
+                    ") VALUES (?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT(profile_id) DO UPDATE SET "
+                    "name=excluded.name, version=excluded.version, spec_json=excluded.spec_json, "
+                    "lifecycle_state=excluded.lifecycle_state, updated_at=excluded.updated_at",
+                    (
+                        profile.profile_id,
+                        profile.name,
+                        profile.version,
+                        _canonical_json(profile.spec),
+                        profile.lifecycle_state.value,
+                        updated_at,
+                    ),
+                )
+                conn.execute("COMMIT;")
+            except Exception:
+                conn.execute("ROLLBACK;")
+                raise
+            finally:
+                conn.close()
+
+    def get_profile(self, profile_id: str) -> Profile | None:
+        conn = self._connect()
+        try:
+            r = conn.execute(
+                "SELECT * FROM profiles WHERE profile_id = ?", (profile_id,)
+            ).fetchone()
+            if r is None:
+                return None
+            return Profile(
+                profile_id=str(r["profile_id"]),
+                name=str(r["name"]),
+                version=int(r["version"]),
+                spec=json.loads(str(r["spec_json"])),
+                lifecycle_state=SkillLifecycle(str(r["lifecycle_state"])),
+                updated_at=str(r["updated_at"]),
+            )
+        finally:
+            conn.close()
+
+    def list_profiles(
+        self, *, lifecycle_state: SkillLifecycle | None = None
+    ) -> list[Profile]:
+        conn = self._connect()
+        try:
+            if lifecycle_state is not None:
+                rows = conn.execute(
+                    "SELECT * FROM profiles WHERE lifecycle_state = ? ORDER BY updated_at ASC",
+                    (lifecycle_state.value,),
+                ).fetchall()
+            else:
+                rows = conn.execute(
+                    "SELECT * FROM profiles ORDER BY updated_at ASC"
+                ).fetchall()
+            return [
+                Profile(
+                    profile_id=str(r["profile_id"]),
+                    name=str(r["name"]),
+                    version=int(r["version"]),
+                    spec=json.loads(str(r["spec_json"])),
+                    lifecycle_state=SkillLifecycle(str(r["lifecycle_state"])),
+                    updated_at=str(r["updated_at"]),
+                )
+                for r in rows
+            ]
+        finally:
+            conn.close()
+
+    # ------------------------------------------------------------------
+    # M2: Skills
+    # ------------------------------------------------------------------
+
+    def save_skill(self, skill: SkillPackage) -> None:
+        updated_at = skill.updated_at or _utc_now_iso()
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE;")
+                conn.execute(
+                    "INSERT INTO skills("
+                    "skill_id, name, source_uri, pinned_version, sha256, "
+                    "declared_permissions_json, lifecycle_state, updated_at"
+                    ") VALUES (?, ?, ?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT(skill_id) DO UPDATE SET "
+                    "name=excluded.name, source_uri=excluded.source_uri, "
+                    "pinned_version=excluded.pinned_version, sha256=excluded.sha256, "
+                    "declared_permissions_json=excluded.declared_permissions_json, "
+                    "lifecycle_state=excluded.lifecycle_state, updated_at=excluded.updated_at",
+                    (
+                        skill.skill_id,
+                        skill.name,
+                        skill.source_uri,
+                        skill.pinned_version,
+                        skill.sha256,
+                        _canonical_json(skill.declared_permissions),
+                        skill.lifecycle_state.value,
+                        updated_at,
+                    ),
+                )
+                conn.execute("COMMIT;")
+            except Exception:
+                conn.execute("ROLLBACK;")
+                raise
+            finally:
+                conn.close()
+
+    def get_skill(self, skill_id: str) -> SkillPackage | None:
+        conn = self._connect()
+        try:
+            r = conn.execute("SELECT * FROM skills WHERE skill_id = ?", (skill_id,)).fetchone()
+            if r is None:
+                return None
+            return SkillPackage(
+                skill_id=str(r["skill_id"]),
+                name=str(r["name"]),
+                source_uri=str(r["source_uri"]),
+                pinned_version=str(r["pinned_version"]),
+                sha256=str(r["sha256"]),
+                declared_permissions=json.loads(str(r["declared_permissions_json"])),
+                lifecycle_state=SkillLifecycle(str(r["lifecycle_state"])),
+                updated_at=str(r["updated_at"]),
+            )
+        finally:
+            conn.close()
+
+    def list_skills(
+        self, *, lifecycle_state: SkillLifecycle | None = None
+    ) -> list[SkillPackage]:
+        conn = self._connect()
+        try:
+            if lifecycle_state is not None:
+                rows = conn.execute(
+                    "SELECT * FROM skills WHERE lifecycle_state = ? ORDER BY updated_at ASC",
+                    (lifecycle_state.value,),
+                ).fetchall()
+            else:
+                rows = conn.execute("SELECT * FROM skills ORDER BY updated_at ASC").fetchall()
+            return [
+                SkillPackage(
+                    skill_id=str(r["skill_id"]),
+                    name=str(r["name"]),
+                    source_uri=str(r["source_uri"]),
+                    pinned_version=str(r["pinned_version"]),
+                    sha256=str(r["sha256"]),
+                    declared_permissions=json.loads(str(r["declared_permissions_json"])),
+                    lifecycle_state=SkillLifecycle(str(r["lifecycle_state"])),
+                    updated_at=str(r["updated_at"]),
+                )
+                for r in rows
+            ]
+        finally:
+            conn.close()
+
+    def update_skill_lifecycle(
+        self, skill_id: str, lifecycle_state: SkillLifecycle, updated_at: str
+    ) -> bool:
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE;")
+                cursor = conn.execute(
+                    "UPDATE skills SET lifecycle_state = ?, updated_at = ? WHERE skill_id = ?",
+                    (lifecycle_state.value, updated_at, skill_id),
+                )
+                updated = cursor.rowcount == 1
+                conn.execute("COMMIT;")
+                return updated
+            except Exception:
+                conn.execute("ROLLBACK;")
+                raise
+            finally:
+                conn.close()
+
+    # ------------------------------------------------------------------
+    # M2: PlanRevisions & WorkUnits
+    # ------------------------------------------------------------------
+
+    def save_plan_revision(self, revision: PlanRevision) -> None:
+        created_at = revision.created_at or _utc_now_iso()
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE;")
+                conn.execute(
+                    "INSERT INTO plan_revisions("
+                    "revision_id, goal_id, version, graph_json, created_at"
+                    ") VALUES (?, ?, ?, ?, ?)",
+                    (
+                        revision.revision_id,
+                        revision.goal_id,
+                        revision.version,
+                        _canonical_json(revision.graph),
+                        created_at,
+                    ),
+                )
+                conn.execute("COMMIT;")
+            except Exception:
+                conn.execute("ROLLBACK;")
+                raise
+            finally:
+                conn.close()
+
+    def get_plan_revision(self, revision_id: str) -> PlanRevision | None:
+        conn = self._connect()
+        try:
+            r = conn.execute(
+                "SELECT * FROM plan_revisions WHERE revision_id = ?", (revision_id,)
+            ).fetchone()
+            if r is None:
+                return None
+            return PlanRevision(
+                revision_id=str(r["revision_id"]),
+                goal_id=str(r["goal_id"]),
+                version=int(r["version"]),
+                graph=json.loads(str(r["graph_json"])),
+                created_at=str(r["created_at"]),
+            )
+        finally:
+            conn.close()
+
+    def list_plan_revisions(self, goal_id: str) -> list[PlanRevision]:
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                "SELECT * FROM plan_revisions WHERE goal_id = ? ORDER BY version ASC",
+                (goal_id,),
+            ).fetchall()
+            return [
+                PlanRevision(
+                    revision_id=str(r["revision_id"]),
+                    goal_id=str(r["goal_id"]),
+                    version=int(r["version"]),
+                    graph=json.loads(str(r["graph_json"])),
+                    created_at=str(r["created_at"]),
+                )
+                for r in rows
+            ]
+        finally:
+            conn.close()
+
+    def save_work_unit(self, unit: WorkUnit) -> None:
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE;")
+                existing = conn.execute(
+                    "SELECT status FROM work_units WHERE unit_id = ?", (unit.unit_id,)
+                ).fetchone()
+                if existing is not None and str(existing["status"]) == WorkUnitStatus.COMPLETED.value:
+                    raise ValueError(f"Completed WorkUnit {unit.unit_id!r} is immutable")
+                conn.execute(
+                    "INSERT INTO work_units("
+                    "unit_id, revision_id, title, status, profile_snapshot_json, scope_grant_json"
+                    ") VALUES (?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT(unit_id) DO UPDATE SET "
+                    "revision_id=excluded.revision_id, title=excluded.title, "
+                    "status=excluded.status, profile_snapshot_json=excluded.profile_snapshot_json, "
+                    "scope_grant_json=excluded.scope_grant_json",
+                    (
+                        unit.unit_id,
+                        unit.revision_id,
+                        unit.title,
+                        unit.status.value,
+                        _canonical_json(unit.profile_snapshot),
+                        _canonical_json(unit.scope_grant),
+                    ),
+                )
+                conn.execute("COMMIT;")
+            except Exception:
+                conn.execute("ROLLBACK;")
+                raise
+            finally:
+                conn.close()
+
+    def get_work_unit(self, unit_id: str) -> WorkUnit | None:
+        conn = self._connect()
+        try:
+            r = conn.execute(
+                "SELECT * FROM work_units WHERE unit_id = ?", (unit_id,)
+            ).fetchone()
+            if r is None:
+                return None
+            return WorkUnit(
+                unit_id=str(r["unit_id"]),
+                revision_id=str(r["revision_id"]),
+                title=str(r["title"]),
+                status=WorkUnitStatus(str(r["status"])),
+                profile_snapshot=json.loads(str(r["profile_snapshot_json"])),
+                scope_grant=json.loads(str(r["scope_grant_json"])),
+            )
+        finally:
+            conn.close()
+
+    def list_work_units(self, revision_id: str) -> list[WorkUnit]:
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                "SELECT * FROM work_units WHERE revision_id = ? ORDER BY unit_id ASC",
+                (revision_id,),
+            ).fetchall()
+            return [
+                WorkUnit(
+                    unit_id=str(r["unit_id"]),
+                    revision_id=str(r["revision_id"]),
+                    title=str(r["title"]),
+                    status=WorkUnitStatus(str(r["status"])),
+                    profile_snapshot=json.loads(str(r["profile_snapshot_json"])),
+                    scope_grant=json.loads(str(r["scope_grant_json"])),
+                )
+                for r in rows
+            ]
+        finally:
+            conn.close()
+
+    def update_work_unit_status(self, unit_id: str, status: WorkUnitStatus) -> bool:
+        """Update status unless the WorkUnit is already COMPLETED (immutable)."""
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE;")
+                cursor = conn.execute(
+                    "UPDATE work_units SET status = ? "
+                    "WHERE unit_id = ? AND status != ?",
+                    (status.value, unit_id, WorkUnitStatus.COMPLETED.value),
+                )
+                updated = cursor.rowcount == 1
+                conn.execute("COMMIT;")
+                return updated
+            except Exception:
+                conn.execute("ROLLBACK;")
+                raise
+            finally:
+                conn.close()
+
+    # ------------------------------------------------------------------
+    # M2: Vendor-neutral 3-layer local MemoryEntry
+    # ------------------------------------------------------------------
+
+    def save_memory_entry(self, entry: MemoryEntry) -> None:
+        updated_at = entry.updated_at or _utc_now_iso()
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE;")
+                conn.execute(
+                    "INSERT INTO memory_entries("
+                    "entry_id, layer, scope_key, content, source_ref, updated_at"
+                    ") VALUES (?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT(entry_id) DO UPDATE SET "
+                    "layer=excluded.layer, scope_key=excluded.scope_key, "
+                    "content=excluded.content, source_ref=excluded.source_ref, "
+                    "updated_at=excluded.updated_at",
+                    (
+                        entry.entry_id,
+                        entry.layer.value,
+                        entry.scope_key,
+                        entry.content,
+                        entry.source_ref,
+                        updated_at,
+                    ),
+                )
+                conn.execute("COMMIT;")
+            except Exception:
+                conn.execute("ROLLBACK;")
+                raise
+            finally:
+                conn.close()
+
+    def get_memory_entry(self, entry_id: str) -> MemoryEntry | None:
+        conn = self._connect()
+        try:
+            r = conn.execute(
+                "SELECT * FROM memory_entries WHERE entry_id = ?", (entry_id,)
+            ).fetchone()
+            if r is None:
+                return None
+            return MemoryEntry(
+                entry_id=str(r["entry_id"]),
+                layer=MemoryLayer(str(r["layer"])),
+                scope_key=str(r["scope_key"]),
+                content=str(r["content"]),
+                source_ref=str(r["source_ref"]),
+                updated_at=str(r["updated_at"]),
+            )
+        finally:
+            conn.close()
+
+    def list_memory_entries(
+        self,
+        *,
+        layer: MemoryLayer | None = None,
+        scope_key: str | None = None,
+    ) -> list[MemoryEntry]:
+        clauses: list[str] = []
+        params: list[Any] = []
+        if layer is not None:
+            clauses.append("layer = ?")
+            params.append(layer.value)
+        if scope_key is not None:
+            clauses.append("scope_key = ?")
+            params.append(scope_key)
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                f"SELECT * FROM memory_entries {where_sql} ORDER BY updated_at ASC",
+                params,
+            ).fetchall()
+            return [
+                MemoryEntry(
+                    entry_id=str(r["entry_id"]),
+                    layer=MemoryLayer(str(r["layer"])),
+                    scope_key=str(r["scope_key"]),
+                    content=str(r["content"]),
+                    source_ref=str(r["source_ref"]),
+                    updated_at=str(r["updated_at"]),
+                )
+                for r in rows
+            ]
+        finally:
+            conn.close()
+
+    def delete_memory_entry(self, entry_id: str) -> bool:
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE;")
+                cursor = conn.execute(
+                    "DELETE FROM memory_entries WHERE entry_id = ?", (entry_id,)
+                )
+                deleted = cursor.rowcount == 1
+                conn.execute("COMMIT;")
+                return deleted
+            except Exception:
+                conn.execute("ROLLBACK;")
+                raise
+            finally:
+                conn.close()
+
+    # ------------------------------------------------------------------
+    # M2: Intent-Before-Dispatch Attempts & crash recovery (NFR-03)
+    # ------------------------------------------------------------------
+
+    def record_attempt_intent(self, attempt: Attempt) -> None:
+        """Persist Attempt(status='PENDING') in WAL before spawning an external Harness."""
+        started_at = attempt.started_at or _utc_now_iso()
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE;")
+                conn.execute(
+                    "INSERT INTO attempts("
+                    "attempt_id, unit_id, runner_id, harness_id, sandbox_backend, "
+                    "sandbox_probe_status, injected_skill_hashes_json, status, exit_code, "
+                    "cmdstream_summary_json, started_at, finished_at"
+                    ") VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', ?, ?, ?, ?)",
+                    (
+                        attempt.attempt_id,
+                        attempt.unit_id,
+                        attempt.runner_id,
+                        attempt.harness_id,
+                        attempt.sandbox_backend,
+                        attempt.sandbox_probe_status.value,
+                        _canonical_json(list(attempt.injected_skill_hashes)),
+                        attempt.exit_code,
+                        _canonical_json(attempt.cmdstream_summary),
+                        started_at,
+                        attempt.finished_at,
+                    ),
+                )
+                conn.execute("COMMIT;")
+            except Exception:
+                conn.execute("ROLLBACK;")
+                raise
+            finally:
+                conn.close()
+
+    def complete_attempt(
+        self,
+        attempt_id: str,
+        *,
+        status: str,
+        exit_code: int | None,
+        cmdstream_summary: dict[str, Any],
+        finished_at: str,
+    ) -> bool:
+        """Transition a PENDING attempt to an immutable terminal status."""
+        if status not in VALID_TERMINAL_ATTEMPT_STATUSES:
+            raise ValueError(f"Invalid terminal attempt status: {status!r}")
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE;")
+                cursor = conn.execute(
+                    "UPDATE attempts "
+                    "SET status = ?, exit_code = ?, cmdstream_summary_json = ?, finished_at = ? "
+                    "WHERE attempt_id = ? AND status = 'PENDING'",
+                    (status, exit_code, _canonical_json(cmdstream_summary), finished_at, attempt_id),
+                )
+                updated = cursor.rowcount == 1
+                conn.execute("COMMIT;")
+                return updated
+            except Exception:
+                conn.execute("ROLLBACK;")
+                raise
+            finally:
+                conn.close()
+
+    @staticmethod
+    def _row_to_attempt(r: sqlite3.Row) -> tuple[Attempt, str]:
+        attempt = Attempt(
+            attempt_id=str(r["attempt_id"]),
+            unit_id=str(r["unit_id"]),
+            runner_id=str(r["runner_id"]),
+            harness_id=str(r["harness_id"]),
+            sandbox_backend=str(r["sandbox_backend"]),
+            sandbox_probe_status=SandboxStatus(str(r["sandbox_probe_status"])),
+            injected_skill_hashes=tuple(json.loads(str(r["injected_skill_hashes_json"]))),
+            exit_code=int(r["exit_code"]) if r["exit_code"] is not None else None,
+            cmdstream_summary=json.loads(str(r["cmdstream_summary_json"])),
+            started_at=str(r["started_at"]),
+            finished_at=str(r["finished_at"]),
+        )
+        return attempt, str(r["status"])
+
+    def get_attempt(self, attempt_id: str) -> tuple[Attempt, str] | None:
+        conn = self._connect()
+        try:
+            r = conn.execute(
+                "SELECT * FROM attempts WHERE attempt_id = ?", (attempt_id,)
+            ).fetchone()
+            return self._row_to_attempt(r) if r is not None else None
+        finally:
+            conn.close()
+
+    def list_attempts(self, unit_id: str) -> list[tuple[Attempt, str]]:
+        conn = self._connect()
+        try:
+            rows = conn.execute(
+                "SELECT * FROM attempts WHERE unit_id = ? ORDER BY started_at ASC",
+                (unit_id,),
+            ).fetchall()
+            return [self._row_to_attempt(r) for r in rows]
+        finally:
+            conn.close()
+
+    def recover_pending_attempts(self, finished_at: str) -> list[str]:
+        """Atomically converge unclosed PENDING attempts to UNKNOWN on crash recovery."""
+        with self._lock:
+            conn = self._connect()
+            try:
+                conn.execute("BEGIN IMMEDIATE;")
+                rows = conn.execute(
+                    "SELECT attempt_id FROM attempts WHERE status = 'PENDING' ORDER BY started_at ASC"
+                ).fetchall()
+                pending_ids = [str(r["attempt_id"]) for r in rows]
+                if pending_ids:
+                    conn.execute(
+                        "UPDATE attempts SET status = 'UNKNOWN', finished_at = ? "
+                        "WHERE status = 'PENDING'",
+                        (finished_at,),
+                    )
+                conn.execute("COMMIT;")
+                return pending_ids
+            except Exception:
+                conn.execute("ROLLBACK;")
+                raise
+            finally:
+                conn.close()
