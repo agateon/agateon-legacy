@@ -7,7 +7,7 @@
 - [x] **M0：仓库断代整改与分布式研发基座落地**（方案 A：旧版永久保留于 `release/v0.90` 与 `v0.90.0` tag；`main` 干净断代为全新 `v1.0.0` 结构；`dev/auto-dev` 运行 `.agents/PROTOCOL.md`）
   - [x] 全新 `src/agateon/`、`tests/`、`docs/v1/` 目录结构
   - [x] 冻结 `docs/v1/PRODUCT-BASELINE.md` 与 `docs/v1/ARCHITECTURE-AND-PROTO1.md`
-  - [x] 落地 `.agents/` 分布式基座（`PROTOCOL.md` v6.2 含 Gemini/DSH/OpenCode 三适配器、`PLAYBOOK.md`、`scripts/init.sh`、`lock.json` v2）与 `ci.yml` / `auto-pr.yml`
+  - [x] 落地 `.agents/` 分布式基座（`PROTOCOL.md` v6.2 含 Gemini/DSH/OpenCode 三适配器、`PLAYBOOK.md`、`scripts/init.sh`、`lock.json` v2）与 `ci.yml` / `auto-pr.yml`（已开启自动 PR 合流）
 - [ ] **M1（Goal G1 / Prototype 1）：Linux/WSL2 + OpenCode 可信核心闭环**
   - [ ] Step 1：OS 沙箱封装 + 正反向 5 项越权探针 + Git Worktree（`.git` 保护）与非 Git 暂存隔离
   - [ ] Step 2：SQLite WAL 哈希链账本 + `Pre-Action Gate`（不可伪造原子 `ActionGrant` + 本地 Mock 外部通道验证）
