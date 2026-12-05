@@ -32,8 +32,9 @@
 3. **绝不暴露宿主机敏感凭证**：沙箱内隐藏 `$HOME`（`~/.ssh`、`~/.aws`、`~/.gnupg`、`~/.config/agateon`），仅最小化挂载 Harness 必需认证路径。
 4. **保护共享 `.git` 与未提交草稿**：Worktree 执行期间沙箱内主仓 `.git` 只读；回写时以 worktree 基线算 diff、以主仓基线查并发与脏文件重叠，严禁误删用户未跟踪/未提交本地文件。
 5. **绝不弱化验证**：每条 `Evidence` 必须含 `executed`、`scope_covered`、`claims_proven`、`uncovered_gaps`；禁止把 `DeterministicScriptHarness` 当成真实 Harness L3 验收。
-6. **跨会话决策留痕**：跨轮接口约定与新发现的环境避坑点，实时追加 1–2 行至 `.agents/current/DECISIONS.md`（<= 80 行），避免重复踩坑。
-7. **已知环境防呆（已踩过的坑）**：
+6. **跨会话决策留痕与零漂移口径**：跨轮接口约定与新发现的环境避坑点，实时追加 1–2 行至 `.agents/current/DECISIONS.md`（<= 80 行）；`HANDOFF.md` 与 `DECISIONS.md` 严禁写死易漂移的绝对行号或测试总数，只写机制结论与可复现命令。
+7. **防假旋钮 / 零消费铁律**：凡在 `Profile` 或 `HarnessAdapter` 中声明的策略/档位旋钮，必须配行为级正反向测试证明其真实改变了运行时路径，严禁留下零消费死配置。
+8. **已知环境防呆（已踩过的坑）**：
    - 测试断言绝不对绝对路径做 `"agateon" not in path` 子串匹配（默认克隆目录名为 `agateon/`，应校验相对路径）；
    - Ubuntu 24.04 CI runner 需在工作流放开 `kernel.apparmor_restrict_unprivileged_userns=0` 才能实跑 `unshare`；
    - 云端沙盒 `/tmp` 为 `noexec` 且 `BASH_ENV` 会在非交互 `bash` 切目录：`init.sh` 保持 POSIX `#!/bin/sh` 并设 `TMPDIR`，测试严禁硬编码 `/tmp/` 路径。
