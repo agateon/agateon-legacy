@@ -240,7 +240,7 @@ tasks:
     bdd_criteria:
       - "在 cli/composition.py 注册 DSH 适配器及 M2 控制面服务（Profile/Planner/SkillLifecycle/Memory）"
       - "cli/main.py 暴露 profile / skill / memory 子命令（含 --json），不含业务状态机逻辑"
-    status: TODO
+    status: IN_REVIEW
     depends_on: [T107]
     fail_count: 0
     review_rounds: 0
