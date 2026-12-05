@@ -176,7 +176,7 @@ tasks:
       - "新增 src/agateon/adapters/dsh.py 实现 HarnessAdapter 协议：dsh 可执行探测、能力矩阵、fast/standard/deep 档位映射与无污染 Skill 上下文装配"
       - "无 dsh 二进制时诚实回报 available=False，严禁导入 isolation/ 或 storage/"
       - "新增单测标记 @pytest.mark.contract('G2-C5') 覆盖探测、fast/standard/deep 档位路由行为级差异（防假旋钮）与缺失二进制降级"
-    status: TODO
+    status: IN_REVIEW
     depends_on: [T198]
     fail_count: 0
     review_rounds: 0
