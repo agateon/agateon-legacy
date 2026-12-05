@@ -7,7 +7,7 @@
 - `src/agateon/plugins/`：5 类核心端口 Protocol（`HarnessAdapter` / `SandboxBackend` / `WorkspaceIsolator` / `Verifier` / `StoragePort`）与支持 `entry_points` 的轻量注册表 `ExtensionRegistry`
 - `src/agateon/storage/`：实现 `StoragePort`（SQLite WAL、Schema 迁移、原子 `ActionGrant` 扣减、`artifacts`、双收件箱与 SHA-256 哈希链账本）
 - `src/agateon/isolation/`：实现 `SandboxBackend` 与 `WorkspaceIsolator`（Linux `bwrap` / `unshare` 封装、正反向 5 项越权探针、Git Worktree / Staged 工作区隔离）
-- `src/agateon/adapters/`：实现 `HarnessAdapter`（`opencode.py`、`script_harness.py`、`cmdstream.py`）
+- `src/agateon/adapters/`：实现 `HarnessAdapter`（`opencode.py`、`script_harness.py`、`cmdstream.py`、M2 新增 `dsh.py`）
 - `src/agateon/control/`：确定性控制面（`contract.py`、`gate.py`、`assurance.py`、`flow.py`、`skills.py`、M2 补齐 `profile.py` / `planner.py` / `memory.py`）
 - `src/agateon/cli/`、`api/`、`mcp/`：薄交付接口层与启动组合根（M1 交付 CLI，M3 做 API/MCP）
 - `tests/`：`unit/`（单测 + 全仓 AST 依赖守卫）、`security/`（OS 沙箱越权 + Gate 拦截 + 脏树防误删）、`integration/`（端到端闭环 + L3 真实 Harness）
@@ -19,7 +19,7 @@
 
 ## 2. 常用命令与机械门禁
 - **快速自举健康检查**：`./.agents/scripts/init.sh`（自动执行 `ruff` + `hygiene_check.py` + 非真实 Harness `pytest --durations=5`）
-- **全仓文档与契约体检**：`python3 .agents/scripts/hygiene_check.py`（`T998` 阶段加 `--strict-contracts` 强制校验 `GOAL.md` 条款 100% 绑定 `@pytest.mark.contract`）
+- **全仓文档与契约体检**：`python3 .agents/scripts/hygiene_check.py`（中段 `T198` 加 `--strict-contracts --phase P1`，终态 `T998` 加 `--strict-contracts` 强制校验 `GOAL.md` 条款 100% 绑定 `@pytest.mark.contract`）
 - **代码风格检查（L1）**：`ruff check src tests`
 - **自动化测试（L1/L2）**：`pytest -m "not real_harness" --durations=5`
 - **安全越权专项测试**：`pytest -m security -v`
@@ -32,7 +32,8 @@
 3. **绝不暴露宿主机敏感凭证**：沙箱内隐藏 `$HOME`（`~/.ssh`、`~/.aws`、`~/.gnupg`、`~/.config/agateon`），仅最小化挂载 Harness 必需认证路径。
 4. **保护共享 `.git` 与未提交草稿**：Worktree 执行期间沙箱内主仓 `.git` 只读；回写时以 worktree 基线算 diff、以主仓基线查并发与脏文件重叠，严禁误删用户未跟踪/未提交本地文件。
 5. **绝不弱化验证**：每条 `Evidence` 必须含 `executed`、`scope_covered`、`claims_proven`、`uncovered_gaps`；禁止把 `DeterministicScriptHarness` 当成真实 Harness L3 验收。
-6. **已知环境防呆（已踩过的坑）**：
+6. **跨会话决策留痕**：跨轮接口约定与新发现的环境避坑点，实时追加 1–2 行至 `.agents/current/DECISIONS.md`（<= 80 行），避免重复踩坑。
+7. **已知环境防呆（已踩过的坑）**：
    - 测试断言绝不对绝对路径做 `"agateon" not in path` 子串匹配（默认克隆目录名为 `agateon/`，应校验相对路径）；
    - Ubuntu 24.04 CI runner 需在工作流放开 `kernel.apparmor_restrict_unprivileged_userns=0` 才能实跑 `unshare`；
    - 云端沙盒 `/tmp` 为 `noexec` 且 `BASH_ENV` 会在非交互 `bash` 切目录：`init.sh` 保持 POSIX `#!/bin/sh` 并设 `TMPDIR`，测试严禁硬编码 `/tmp/` 路径。
