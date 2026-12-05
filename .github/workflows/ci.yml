@@ -11,16 +11,23 @@ on:
       - "refactor/**"
       - "docs/**"
     paths-ignore:
-      - ".agents/**"
+      - ".agents/lock.json"
+      - ".agents/current/**"
+      - ".agents/archive/**"
   pull_request:
     branches:
       - main
     paths-ignore:
-      - ".agents/**"
+      - ".agents/lock.json"
+      - ".agents/current/**"
+      - ".agents/archive/**"
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
-  group: ci-${{ github.ref }}
+  group: ci-${{ github.head_ref || github.ref_name }}
   cancel-in-progress: true
 
 jobs:
@@ -31,6 +38,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
+          cache: "pip"
       - name: Install dev dependencies
         run: python -m pip install --upgrade pip && pip install -e ".[dev]"
       - name: Lint (ruff)

@@ -8,6 +8,10 @@ on:
       - "chore/**"
       - "refactor/**"
       - "docs/**"
+    paths-ignore:
+      - ".agents/lock.json"
+      - ".agents/current/**"
+      - ".agents/archive/**"
 
 permissions:
   contents: write
@@ -85,7 +89,19 @@ jobs:
             exit 1
           fi
           echo "Verifying main at merge commit $MERGE_SHA"
-          gh workflow run ci.yml --repo "${{ github.repository }}" --ref main
+          DISPATCHED=0
+          for attempt in $(seq 1 5); do
+            if gh workflow run ci.yml --repo "${{ github.repository }}" --ref main; then
+              DISPATCHED=1
+              break
+            fi
+            echo "workflow_dispatch attempt $attempt failed; waiting 5s for GitHub workflow indexing..."
+            sleep 5
+          done
+          if [ "$DISPATCHED" -ne 1 ]; then
+            echo "Failed to dispatch ci.yml on main after 5 attempts."
+            exit 1
+          fi
           for i in $(seq 1 90); do
             RUN_JSON=$(gh run list --repo "${{ github.repository }}" --commit "$MERGE_SHA" --workflow ci.yml --event workflow_dispatch --json databaseId,status,conclusion --jq '.[0] // empty')
             if [ -n "$RUN_JSON" ]; then
@@ -96,6 +112,17 @@ jobs:
               if [ "$STATUS" = "completed" ]; then
                 if [ "$CONCLUSION" != "success" ]; then
                   echo "main CI failed ($CONCLUSION) for $MERGE_SHA."
+                  exit 1
+                fi
+                JOBS=$(gh run view "$RUN_ID" --repo "${{ github.repository }}" --json jobs --jq '.jobs | length')
+                case "$JOBS" in
+                  '' | *[!0-9]*)
+                    echo "Could not read a job count for main run $RUN_ID (got '$JOBS')."
+                    exit 1
+                    ;;
+                esac
+                if [ "$JOBS" -eq 0 ]; then
+                  echo "main run $RUN_ID completed with zero jobs; refusing to treat it as green."
                   exit 1
                 fi
                 echo "main CI green for $MERGE_SHA."

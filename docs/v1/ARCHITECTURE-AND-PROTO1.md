@@ -41,47 +41,43 @@
 
 ---
 
-## 2. 模块架构与核心目录设计
+## 2. 六边形分层架构与轻量插件扩展策略（吸收 Cordis 精华、拒绝重型 IoC）
 
-采用全新干净的 **Python 3.11+ `src/` 布局 + SQLite WAL + FastAPI（M3）**：
+### 2.1 对 Cordis 插件化思想的理性取舍
+- **吸收什么**：清晰可扩展的 4 个扩展缝（`HarnessAdapter`、`SandboxBackend`、`WorkspaceIsolator`、`Verifier`），通过标准 Python `typing.Protocol` + 轻量 `ExtensionRegistry`（支持 `importlib.metadata.entry_points` 发现与显式 `startup/teardown` 生命周期）注册，彻底消除 `if harness == ...` 硬编码蔓延。
+- **拒绝什么**：不引入动态 IoC 容器、运行时热重载插件虚拟机或私有插件 DSL。安全关键的控制面治理逻辑（`OutcomeContract`、`Pre-Action Gate`、哈希链账本、分级验收裁决）必须保持静态可审、显式清晰、零魔法。
+
+### 2.2 模块布局与严格单向无环依赖
 
 ```text
 src/agateon/
-├── core/
-│   ├── models.py       # 9 个一等实体 + ActionGrant / Event 类型定义
-│   ├── ledger.py       # SQLite WAL + SHA-256 哈希链账本 + 离线验真 + Receipt 导出
-│   ├── contract.py     # OutcomeContract 三层来源与版本化
-│   ├── gate.py         # Pre-Action Gate + 不可伪造原子 ActionGrant 引擎
-│   ├── assurance.py    # Tier 1/2 证据缺口核算、高风险抽查与 Goal-Level 终验
-│   ├── flow.py         # Profile 6 要素加载与 PlanRevision DAG（M1 最小线性/M2 完整图）
-│   ├── skills.py       # SKILL.md 来源/哈希/权限/生命周期 + 按次无污染装配
-│   └── memory.py       # M2: 三层本地 AUDN 记忆
-├── isolation/
-│   ├── sandbox.py      # Linux (bwrap / unshare) & macOS (Seatbelt 预留) 沙箱封装
-│   ├── probe.py        # 正反向 5 项运行时越权探针套件
-│   └── workspace.py    # GitWorktreeIsolator (.git 保护) + StagedWorkspaceIsolator (CoW/冲突检测)
-├── adapters/
-│   ├── base.py         # HarnessAdapter 统一协议与能力探测接口
-│   ├── opencode.py     # M1 主选真实 Harness：OpenCode 适配器
-│   ├── script_harness.py # 仅用于控制面自动化测试的脚本桩（绝不替代真实 Harness 验收）
-│   └── cmdstream.py    # CmdStream IR 实时轨迹与客观防空转检测
+├── domain/             # 纯净的 9 个一等领域模型与不可变值对象（零 I/O、零外部依赖）
+├── plugins/            # 4 类扩展 Protocol + 轻量 ExtensionRegistry（支持 entry_points）
+├── storage/            # SQLite WAL、Schema 迁移、SHA-256 哈希链账本与离线验真
+├── isolation/          # OS 沙箱后端（Linux bwrap/unshare、预留 macOS Seatbelt）、5 项正反向探针、工作区隔离器
+├── adapters/           # 薄 Harness 适配器（OpenCode、测试桩 ScriptHarness、后续 DSH/Claude/Codex）与 CmdStream IR
+├── control/            # 确定性控制面（contract、gate、assurance、flow、skills、memory）
 ├── cli/                # 一等 CLI (`agateon ... --json`)
-└── api/                # M3: FastAPI /api/v1/* + OpenAPI 3.1 + SSE
+├── api/                # M3: FastAPI /api/v1/* + OpenAPI 3.1 + SSE
+└── mcp/                # M3: 极薄 MCP 封装层
 ```
+
+**强制依赖方向（严禁循环引用）**：
+`domain` ← `plugins` / `storage` ← `isolation` / `adapters` ← `control` ← `cli` / `api` / `mcp`；同级层 `isolation/` 与 `adapters/` 严禁互相导入（统一由 `control/` 通过 `plugins/` 协议编排），所有 SQLite 原子写操作收敛在 `storage/`；标准 `entry_points` 扩展组为 `agateon.adapters`、`agateon.sandboxes`、`agateon.isolators`、`agateon.verifiers`
 
 ---
 
 ## 3. Prototype 1（M1）四步实施顺序与验收证据
 
 1. **Step 1 — 安全隔离与正反向探针（Linux / WSL2）**：
-   - 交付 `isolation/sandbox.py`、`isolation/probe.py`、`isolation/workspace.py`；
+   - 交付 `domain/` 核心类型、`plugins/` 轻量协议注册表、`isolation/sandbox.py`、`isolation/probe.py`、`isolation/workspace.py`；
    - **验收证据**：正向对照 100% 通过 + 5/5 越权实测被内核阻断 + Git Worktree 无法篡改主仓 `.git` + 非 Git 暂存副本在原目录并发修改时触发冲突保护。
 2. **Step 2 — `Pre-Action Gate` 与不可伪造原子授权**：
-   - 交付 `core/ledger.py`、`core/gate.py` 与本地 Mock 外部服务测试；
+   - 交付 `storage/ledger.py`、`control/gate.py` 与本地 Mock 外部服务测试；
    - **验收证据**：未授权/伪造令牌/超预算/已撤销调用 100% 被拒，预授权额度内零打扰放行，并发扣减零超额，全流程写入 SHA-256 哈希链。
 3. **Step 3 — 真实 OpenCode 垂直切片（单 Harness 闭环）**：
-   - 交付 `adapters/base.py`、`adapters/opencode.py`、`core/skills.py`（无污染 `.agents/skills/` 注入与回写剥离）；
+   - 交付 `plugins/` 适配器协议、`adapters/opencode.py`、`control/skills.py`（无污染 `.agents/skills/` 注入与回写剥离）；
    - **验收证据**：在真实 Linux/WSL2 环境下使用真实 `opencode` 跑通 Git 与非 Git 各 1 条完整任务，并实测记录冷启动耗时、JSON 解析稳定性与凭证最小挂载边界。
 4. **Step 4 — 证据缺口验证与 10 秒 `Verifiable Receipt`**：
-   - 交付 `core/contract.py`、`core/assurance.py` 与 `cli/` 验真命令；
+   - 交付 `control/contract.py`、`control/assurance.py` 与 `cli/` 验真命令；
    - **验收证据**：“单测通过但漏掉 1 条 `user_explicit` 条款”绝不误判为 `PASS`，Tier 2 检出缺口并驱动补救闭环，导出 `Verifiable Receipt` 通过离线哈希链验真。
