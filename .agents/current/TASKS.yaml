@@ -220,7 +220,7 @@ tasks:
       - "落实按缺陷类别停止规则：P0/P1 清零即放行，P2/P3 记入 VerifiableReceipt（含可选 usage/revision_count）但不触发返工循环"
       - "仅具备单一 Harness 时绝不阻断交付，自动执行 Tier 1 + Tier 2 并在 AssuranceRecord 与 Verifiable Receipt 中显式标注 uncovered_gaps 与复核边界"
       - "新增测试标记 @pytest.mark.contract('G2-C6') 覆盖双 Harness Tier 3 与单 Harness 诚实降级"
-    status: TODO
+    status: IN_REVIEW
     depends_on: [T106b]
     fail_count: 0
     review_rounds: 0
