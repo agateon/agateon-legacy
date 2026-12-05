@@ -113,10 +113,10 @@
 
 ### Adapter 3A：云端单命令沙盒（`platform="gemini-task-sandbox"`）
 
-1. **命令与工具**：每次仅执行**单一独立命令**，严禁 `&&`、`;`、`||`、管道或 heredoc。
+1. **命令与工具**：每次仅执行**单一独立命令**，严禁 `&&`、`;`、`||`、管道或 heredoc；严格执行**门禁校验与提交分轮隔离**——`verify_cmd`、`proto.py check`、`proto.py verify-diff` 必须先独立执行并确认全部退出码 `0` 后，才允许在下一轮发起 `proto.py unlock`、`git add`、`git commit`、`git push`，严禁将门禁校验或清理命令与 `git commit`/`git push` 排在同一批工具调用里。
 2. **工作区**：预检放行后创建 `WORK_ROOT=$(pwd)/project_work/run_$(date +%s)` 与 `TMPDIR="$WORK_ROOT/.tmp"`，单条执行 `git clone --branch <BRANCH> --single-branch <REPO_URL> "$WORK_ROOT/repo"`。
 3. **凭证与只读查询**：复用持久化 `~/.gitconfig` 与 `~/.git-credentials`；锁预检与 CI 查询均用无鉴权公开 `curl` GET。
-4. **平台特有禁令与隔离**：严禁明文 PAT；每次唤醒严禁重复执行 `git config --global credential.helper`、`chmod ~/.git-credentials`、`git credential fill` 或 `rm -rf`；无本地特需能力时遇仅剩 `node_requirement: local_*` 直接 `SKIP`。
+4. **平台特有禁令与隔离**：严禁明文 PAT；严禁执行 `git clean -fd` 或 `rm -rf`，所有临时文件统一走 `$TMPDIR`（优先置于仓外 `$WORK_ROOT/.tmp`，仓内仅允许回退到被 `.gitignore` 忽略的 `.tmp/`，严禁在仓内自造其他临时目录）；每次唤醒严禁重复执行 `git config --global credential.helper`、`chmod ~/.git-credentials` 或 `git credential fill`；无本地特需能力时遇仅剩 `node_requirement: local_*` 直接 `SKIP`。
 
 ### Adapter 3B：DSH 本地沙盒（`platform="dsh"`，`target: "new"`）
 
