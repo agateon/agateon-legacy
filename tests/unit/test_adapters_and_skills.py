@@ -120,7 +120,10 @@ def test_opencode_adapter_capabilities_credentials_command_and_stream(
     mounts = adapter.minimal_credential_mounts(fake_home)
     assert str(auth_file.resolve()) in mounts
     assert str(cfg_file.resolve()) in mounts
-    assert all(".ssh" not in m and ".aws" not in m and "agateon" not in m for m in mounts)
+    rel_mounts = [Path(m).relative_to(fake_home.resolve()).as_posix() for m in mounts]
+    assert all(
+        not rel.startswith((".ssh", ".aws", ".gnupg", ".config/agateon")) for rel in rel_mounts
+    )
 
     argv = adapter.build_command(
         AttemptRequest(prompt="Fix rate limit", working_dir=str(tmp_path), tier="deep")

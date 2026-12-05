@@ -100,8 +100,6 @@ def _l3_opencode_env() -> dict[str, str]:
     cfg = os.environ.get("OPENCODE_CONFIG")
     if cfg and Path(cfg).is_file():
         env["OPENCODE_CONFIG"] = cfg
-    elif Path("/tmp/opencode.json").is_file():
-        env["OPENCODE_CONFIG"] = "/tmp/opencode.json"
     return env
 
 
