@@ -19,3 +19,4 @@ project_work/
 *.sqlite
 *.sqlite-wal
 *.sqlite-shm
+.pytest-tmp/

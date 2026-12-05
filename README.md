@@ -4,7 +4,7 @@
 
 [中文文档 (README.zh-CN.md)](README.zh-CN.md) · [Product Design Baseline](docs/v1/PRODUCT-BASELINE.md) · [Architecture & Prototype 1](docs/v1/ARCHITECTURE-AND-PROTO1.md) · [Roadmap](docs/v1/ROADMAP.md)
 
-> **v1.0.0 Clean-Slate Rebuild**: `main` is the clean-slate `v1.0.0` architecture (**M0** complete, entering **M1 / Prototype 1**). Legacy `v0.90.0` is permanently preserved on branch [`release/v0.90`](https://github.com/randomgitsrc/agateon/tree/release/v0.90) and tag [`v0.90.0`](https://github.com/randomgitsrc/agateon/releases/tag/v0.90.0).
+> **v1.0.0 Clean-Slate Rebuild**: `main` is the clean-slate `v1.0.0` architecture (**M0–M1 / Prototype 1** complete, entering **M2**). Legacy `v0.90.0` is permanently preserved on branch [`release/v0.90`](https://github.com/randomgitsrc/agateon/tree/release/v0.90) and tag [`v0.90.0`](https://github.com/randomgitsrc/agateon/releases/tag/v0.90.0).
 
 ---
 
@@ -51,6 +51,7 @@ agateon/
 │   └── scripts/init.sh               # Quick environment bootstrap & baseline health check
 ├── docs/v1/
 │   ├── PRODUCT-BASELINE.md           # Frozen product design baseline
+│   ├── SYSTEM-TECH-SPEC.md           # Frozen system requirements & technical spec
 │   ├── ARCHITECTURE-AND-PROTO1.md    # Architecture & Prototype 1 engineering spec
 │   └── ROADMAP.md                    # Living M0–M4 milestone & decision ledger
 ├── src/agateon/
@@ -78,7 +79,7 @@ agateon/
 
 Agateon v1.0.0 is built incrementally in small, verifiable vertical slices:
 - **M0 (Done)**: Clean-slate repository layout, frozen docs, `.agents/` distributed dev foundation & CI.
-- **M1 (Next — Prototype 1)**: Linux/WSL2 OS Sandbox + 5-test positive/negative runtime probe → `Pre-Action Gate` → real **OpenCode** single-harness vertical slice → evidence-gap verification & SHA-256 `Verifiable Receipt`.
+- **M1 (Done — Prototype 1)**: Linux/WSL2 OS Sandbox + 5-test positive/negative runtime probe → `Pre-Action Gate` → real **OpenCode** single-harness vertical slice → evidence-gap verification & SHA-256 `Verifiable Receipt`.
 - **M2–M4**: Profile DAG + Skill lifecycle + AUDN Memory + **DSH** adapter (M2) → API-First Web/Mobile PWA & MCP (M3) → macOS/Claude/Codex & `v1.0.0` release (M4).
 
 ```bash

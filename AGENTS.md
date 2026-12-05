@@ -7,6 +7,7 @@ Agateon `main` is the **clean-slate v1.0.0** codebase (legacy `v0.90.0` is prese
 2. **Core Engineering Playbook**: `.agents/PLAYBOOK.md` (commands, `hygiene_cmd`, engineering & safety invariants).
 3. **Frozen Product & Architecture Truth**:
    - `docs/v1/PRODUCT-BASELINE.md`
+   - `docs/v1/SYSTEM-TECH-SPEC.md` (Frozen System Tech Spec)
    - `docs/v1/ARCHITECTURE-AND-PROTO1.md`
    - `docs/v1/ROADMAP.md`
 
