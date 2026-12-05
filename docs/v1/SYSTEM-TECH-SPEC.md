@@ -105,15 +105,15 @@ flowchart TB
 | **FR-06 OS 沙箱运行时探针与降级红线** | §5.1–5.2 | 启动期执行正向对照 + 5 项反向越权实测（写原目录拒、敏感 `$HOME` 隐藏、默认断网、孙进程继承、SIGKILL 零残留），判定 `PASS / DEGRADED / FAIL / BLOCKED`；无 OS 沙箱时严禁假称已隔离，高风险任务与含脚本第三方 Skill 硬性阻断。 |
 | **FR-07 `Pre-Action Gate` 与不可伪造原子授权** | §5.2, §6.1 | 区分预授权有界操作（零打扰放行）、超预期操作与未授权高风险外部写操作；控制面签发 HMAC-SHA256 不可伪造 `ActionGrant`（scope/有效期/预算/一键撤销），SQLite 原子扣减预算，对**经控制面注册/托管的外部动作通道**在模型之外物理拦截转 `Human Inbox`（M1 不承诺拦截联网自由 Shell 进程的任意外联，详见 §3.2）。 |
 | **FR-08 四类变更边界与注意力保护** | §6.1–6.2 | 上下文更新与预算内计划调整全自主生效；目标扩张**严禁静默执行也不弹窗打断**，自动归档为 `Follow-up Proposal` 附于交付凭证；权限/风险扩张强制转 `Human Inbox`；支持 CmdStream 实时轨迹与存活/空转灯、`followup`、`steer_now` 与 Kill Switch。 |
-| **FR-09 效果导向分级验证与终态验收** | §4.2 | 单 Harness 完整可用，异源复核为可选增强；`Tier 1` 确定性校验输出 4 字段 `Evidence`（`executed / scope_covered / claims_proven / uncovered_gaps`）；`Tier 2` 单 Harness 隔离上下文复核聚焦 `uncovered_gaps` + 高风险条款与关键证据抽查；`Tier 3` 异源交叉复核按需启用；全绿前强制回归 `OutcomeContract` 做 Goal 级终态验收。 |
+| **FR-09 效果导向分级验证与终态验收** | §4.2 | 单 Harness 完整可用，异源复核为可选增强；`Tier 1` 确定性校验输出 4 字段 `Evidence`（`executed / scope_covered / claims_proven / uncovered_gaps`）；`Tier 2` 单 Harness 隔离上下文复核聚焦 `uncovered_gaps` + 高风险条款与关键证据抽查；`Tier 3` 代码层强制校验 `reviewer_harness_id != worker_harness_id`；复核遵循 P0/P1 清零即放行、P2/P3 记凭证不循环的停止规则；全绿前强制回归 `OutcomeContract` 做 Goal 级终态验收。 |
 | **FR-10 厂商中立三层本地记忆** | §3.4 | 本地 SQLite 存储用户偏好/情景、项目工作区知识、已验证能力索引三层记忆，写时执行 AUDN 冲突消解，跨 Harness 共享且用户完全透明可查、可编辑、可删除。 |
-| **FR-11 不可篡改审计账本与双收件箱** | §6.3 | SQLite WAL 持久化 SHA-256 哈希链事件账本（`prev_hash`/`event_hash`），导出离线可验 `Verifiable Receipt`；同库持久化 `Human Inbox` 与 `Agent/Runner Inbox`；`Runner` 协议本地优先、为未来跨机接入留口。 |
+| **FR-11 不可篡改审计账本、轻量度量与双收件箱** | §6.3 | SQLite WAL 持久化 SHA-256 哈希链事件账本（`prev_hash`/`event_hash`），在 `Attempt` 与 `CmdStream` 中顺手采集可选 `usage`（token/耗时，宿主未暴露时如实标 `unavailable`）与 `revision_count` 写入 `Verifiable Receipt`；同库持久化 `Human Inbox` 与 `Agent/Runner Inbox`；`Runner` 协议本地优先、为未来跨机接入留口。 |
 | **FR-12 API-First 多端接口与响应式工作台** | §7 | 完备 `/api/v1/*` + OpenAPI 3.1 + SSE（全写操作支持 `Idempotency-Key` 与结构化错误码）；一等 CLI（`--json`）；极薄 MCP（5 工具）；低噪 Webhook；桌面 + 手机 PWA 四视图工作台（行动流 / 多项目泳道时间轴 / 能力与记忆库 / 环境配置）。 |
 
 ### 2.2 非功能性规格（NFR-01 至 NFR-05）
 - **NFR-01 零侵入目录与最小权限**：配置 `~/.config/agateon/config.toml`（`0600`）、状态 `~/.local/share/agateon/agateon.db`、沙箱缓存 `~/.cache/agateon/sandboxes/`（均支持 `AGATEON_HOME` 重定向），绝不污染用户项目目录。
 - **NFR-02 网络与鉴权边界**：默认监听 `127.0.0.1`；启用 `--host 0.0.0.0` 时强制开启 Bearer Token / `HttpOnly` Session 鉴权；跨网段外网访问交由 Tailscale / Cloudflare Tunnel / Nginx 反代。
-- **NFR-03 崩溃恢复与数据安全**：异常重启后从 SQLite WAL 恢复活跃 `Goal`、清理孤儿进程与未完成沙箱；升级时执行幂等 Schema 迁移并自动备份 `agateon.db.bak.<ts>`。
+- **NFR-03 崩溃恢复、Intent-Before-Dispatch 与数据安全**：每次拉起外部 Harness 子进程前，必须在 SQLite WAL 单事务先落盘 `Attempt(status=PENDING)` 意图记录；异常重启后将未闭环 `Attempt` 确定性收敛为 `UNKNOWN` 交由核验/人工裁决（严禁盲目重派触发重复副作用），并清理孤儿进程与未完成沙箱；升级时执行幂等 Schema 迁移并自动备份 `agateon.db.bak.<ts>`。
 - **NFR-04 控制面低延迟**：确定性逻辑（状态流转、依赖调度、路径锁、Tier 1 校验、CmdStream、哈希链写入）100% 本地毫秒级完成，仅高价值推理节点调用 Harness。
 - **NFR-05 审计诚实边界**：哈希链防意外损坏与防执行 Agent 静默篡改，不等价于防本机 root 的硬件 TEE。
 
