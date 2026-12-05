@@ -456,3 +456,85 @@ tasks:
         ["--repo-root", str(repo_dir), "verify-diff", "--base-ref", "HEAD", "--task-id", "T101", "--strict-scope"]
     )
     assert rc == 0
+
+
+def test_proto_verify_diff_cross_goal_rollover_and_anti_tamper(tmp_path: Path) -> None:
+    """Regression: completed cross-Goal release passes; mid-Goal goal_id tamper is blocked."""
+    _init_git_repo(tmp_path)
+    g1_done_yaml = """goal_id: G1
+tasks:
+  - id: T003
+    status: DONE
+    depends_on: []
+    fail_count: 1
+    review_rounds: 2
+"""
+    _write_min_repo(
+        tmp_path,
+        lock_payload={
+            "schema_version": 2,
+            "status": "unlocked",
+            "owner": "",
+            "task_id": "",
+            "fencing_token": 18,
+            "acquired_at": "",
+            "heartbeat_at": "",
+            "expire_at": "",
+        },
+        tasks_yaml=g1_done_yaml,
+    )
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "g1 done"], cwd=tmp_path, check=True)
+
+    # 1. Legitimate cross-Goal release (G1 all DONE -> G2 new tasks with 0 counters) MUST pass.
+    g2_yaml = """goal_id: G2
+tasks:
+  - id: T101
+    status: DONE
+    depends_on: []
+    fail_count: 0
+    review_rounds: 0
+"""
+    (tmp_path / ".agents/current/TASKS.yaml").write_text(g2_yaml, encoding="utf-8")
+    (tmp_path / "src").mkdir(exist_ok=True)
+    (tmp_path / "src/feature.py").write_text("ok = True\n", encoding="utf-8")
+    assert proto.verify_diff(tmp_path, base_ref="HEAD") == []
+
+    # 2. Same-Goal: completed DONE task with high counters does NOT trigger Rule 2 on newly added task.
+    g1_plus = g1_done_yaml + """  - id: T004
+    status: TODO
+    depends_on: [T003]
+    fail_count: 0
+    review_rounds: 0
+"""
+    (tmp_path / ".agents/current/TASKS.yaml").write_text(
+        g1_plus.replace("  - id: T003\n    status: DONE\n    depends_on: []\n    fail_count: 1\n    review_rounds: 2\n", ""),
+        encoding="utf-8",
+    )
+    assert proto.verify_diff(tmp_path, base_ref="HEAD") == []
+
+    # 3. Malicious mid-Goal goal_id tamper when previous Goal still has unfinished task MUST fail.
+    g2_unfinished = """goal_id: G2
+tasks:
+  - id: T101
+    status: TODO
+    depends_on: []
+    fail_count: 2
+    review_rounds: 1
+"""
+    (tmp_path / ".agents/current/TASKS.yaml").write_text(g2_unfinished, encoding="utf-8")
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "g2 unfinished"], cwd=tmp_path, check=True)
+
+    g3_tamper = """goal_id: G3
+tasks:
+  - id: T201
+    status: TODO
+    depends_on: []
+    fail_count: 0
+    review_rounds: 0
+"""
+    (tmp_path / ".agents/current/TASKS.yaml").write_text(g3_tamper, encoding="utf-8")
+    errs = "\n".join(proto.verify_diff(tmp_path, base_ref="HEAD"))
+    assert "Goal transition violation" in errs
+    assert "Anti-evasion split violation" in errs

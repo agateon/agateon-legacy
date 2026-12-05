@@ -701,14 +701,30 @@ def verify_diff(
     if old_tasks_proc.returncode != 0 or not new_tasks_path.is_file():
         return errors
 
-    old_tasks = {t["id"]: t for t in parse_tasks_yaml(old_tasks_proc.stdout).get("tasks", [])}
-    new_tasks = {
-        t["id"]: t
-        for t in parse_tasks_yaml(new_tasks_path.read_text(encoding="utf-8")).get("tasks", [])
-    }
+    old_parsed = parse_tasks_yaml(old_tasks_proc.stdout)
+    new_parsed = parse_tasks_yaml(new_tasks_path.read_text(encoding="utf-8"))
+    old_goal_id = str(old_parsed.get("goal_id", "")).strip()
+    new_goal_id = str(new_parsed.get("goal_id", "")).strip()
+    old_tasks = {t["id"]: t for t in old_parsed.get("tasks", [])}
+    new_tasks = {t["id"]: t for t in new_parsed.get("tasks", [])}
 
     protected_docs = list(cfg["protected_docs"])
     state_prefix = str(cfg["state_files_prefix"])
+
+    # Cross-Goal rollover guard: allow Goal replacement ONLY when previous Goal is 100% DONE/DEFERRED.
+    is_cross_goal = bool(old_goal_id and new_goal_id and old_goal_id != new_goal_id)
+    skip_same_goal_rules = False
+    if is_cross_goal:
+        unfinished_old = sorted(
+            tid for tid, t in old_tasks.items() if t.get("status") not in {"DONE", "DEFERRED"}
+        )
+        if not unfinished_old:
+            skip_same_goal_rules = True
+        else:
+            errors.append(
+                f"Goal transition violation: cannot change goal_id {old_goal_id!r} -> {new_goal_id!r} "
+                f"while previous Goal still has unfinished tasks: {unfinished_old}"
+            )
 
     # Protected docs MUST be checked BEFORE excluding state_prefix!
     protected_touched = [f for f in changed_files if f in protected_docs]
@@ -722,44 +738,45 @@ def verify_diff(
         not _is_doc_only_path(f, protected_docs) for f in non_state_changes
     )
 
-    # Rule 1: No code/protected change straight from TODO/IN_PROGRESS to DONE
-    for tid, new_t in new_tasks.items():
-        old_t = old_tasks.get(tid)
-        if not old_t:
-            continue
-        old_st = old_t.get("status")
-        new_st = new_t.get("status")
-        if old_st in {"TODO", "IN_PROGRESS"} and new_st == "DONE" and has_code_or_protected_change:
-            errors.append(
-                f"Transition violation on {tid}: non-doc or protected files changed, "
-                f"cannot jump {old_st} -> DONE directly (must set IN_REVIEW)"
-            )
-
-    # Rule 2: Anti-evasion split check (even if child IDs are renamed or parent set DEFERRED)
-    evaded_parents: list[dict[str, Any]] = []
-    for old_id, old_t in old_tasks.items():
-        p_fail = int(old_t.get("fail_count", 0))
-        p_rev = int(old_t.get("review_rounds", 0))
-        if p_fail == 0 and p_rev == 0:
-            continue
-        if old_id not in new_tasks or (
-            old_t.get("status") != "DEFERRED" and new_tasks[old_id].get("status") == "DEFERRED"
-        ):
-            evaded_parents.append(old_t)
-
-    added_ids = set(new_tasks) - set(old_tasks)
-    if evaded_parents and added_ids:
-        req_fail = max(int(t.get("fail_count", 0)) for t in evaded_parents)
-        req_rev = max(int(t.get("review_rounds", 0)) for t in evaded_parents)
-        for aid in sorted(added_ids):
-            child = new_tasks[aid]
-            if int(child.get("fail_count", 0)) < req_fail or int(
-                child.get("review_rounds", 0)
-            ) < req_rev:
+    if not skip_same_goal_rules:
+        # Rule 1: No code/protected change straight from TODO/IN_PROGRESS to DONE
+        for tid, new_t in new_tasks.items():
+            old_t = old_tasks.get(tid)
+            if not old_t:
+                continue
+            old_st = old_t.get("status")
+            new_st = new_t.get("status")
+            if old_st in {"TODO", "IN_PROGRESS"} and new_st == "DONE" and has_code_or_protected_change:
                 errors.append(
-                    f"Anti-evasion split violation: newly added {aid} must inherit "
-                    f"fail_count>={req_fail} and review_rounds>={req_rev} from replaced/deferred task"
+                    f"Transition violation on {tid}: non-doc or protected files changed, "
+                    f"cannot jump {old_st} -> DONE directly (must set IN_REVIEW)"
                 )
+
+        # Rule 2: Anti-evasion split check (unfinished tasks only; DONE/DEFERRED tasks are never evaded)
+        evaded_parents: list[dict[str, Any]] = []
+        for old_id, old_t in old_tasks.items():
+            if old_t.get("status") in {"DONE", "DEFERRED"}:
+                continue
+            p_fail = int(old_t.get("fail_count", 0))
+            p_rev = int(old_t.get("review_rounds", 0))
+            if p_fail == 0 and p_rev == 0:
+                continue
+            if old_id not in new_tasks or new_tasks[old_id].get("status") == "DEFERRED":
+                evaded_parents.append(old_t)
+
+        added_ids = set(new_tasks) - set(old_tasks)
+        if evaded_parents and added_ids:
+            req_fail = max(int(t.get("fail_count", 0)) for t in evaded_parents)
+            req_rev = max(int(t.get("review_rounds", 0)) for t in evaded_parents)
+            for aid in sorted(added_ids):
+                child = new_tasks[aid]
+                if int(child.get("fail_count", 0)) < req_fail or int(
+                    child.get("review_rounds", 0)
+                ) < req_rev:
+                    errors.append(
+                        f"Anti-evasion split violation: newly added {aid} must inherit "
+                        f"fail_count>={req_fail} and review_rounds>={req_rev} from replaced/deferred task"
+                    )
 
     # Rule 3: Optional strict write_scope check (always anchored to committed `old_tasks`!)
     if strict_scope and task_id and task_id in old_tasks:
