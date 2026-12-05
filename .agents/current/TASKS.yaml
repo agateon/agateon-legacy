@@ -125,7 +125,7 @@ tasks:
   - id: T007
     milestone: M1-Step4
     title: 实现 CLI 组合根装配、AST 依赖守卫、Verifiable Receipt 离线验真与端到端集成测试
-    status: IN_REVIEW
+    status: DONE
     depends_on: [T006]
     context_files:
       - docs/v1/SYSTEM-TECH-SPEC.md
