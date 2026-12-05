@@ -1,3 +1,0 @@
-# check-platform-assumptions.py 扫描 tests/ + scripts/*.py（BDD-6）
-结果：0 命中（无输出），exit 0 —— 含 18 个既有 py + 迁移新增 py
-EXIT_CODE: 0

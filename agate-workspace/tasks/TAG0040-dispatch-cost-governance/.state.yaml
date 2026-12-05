@@ -1,6 +1,0 @@
-task_id: TAG0040
-phase: P0
-status: active
-judge:
-  enabled: true
-retries: {}

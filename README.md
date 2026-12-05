@@ -1,172 +1,91 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-lockup-dark-bg.svg">
-    <img alt="Agateon" width="320" src="docs/brand/logo-lockup.svg">
-  </picture>
-</p>
-
 # Agateon
-> An Intent-to-Outcome AI agent control-plane runtime that verifies autonomous work the way a build system verifies a compiler.
 
-[![version](https://img.shields.io/badge/version-v0.90.0-blue)](https://github.com/randomgitsrc/agateon)
-[![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+**Open-Domain, Goal-Driven, Verifiable Control Plane Above AI Harnesses.**
 
-[English](README.md) | [中文](README.zh-CN.md)
+[中文文档 (README.zh-CN.md)](README.zh-CN.md) · [Product Design Baseline](docs/v1/PRODUCT-BASELINE.md) · [Architecture & Prototype 1](docs/v1/ARCHITECTURE-AND-PROTO1.md) · [Roadmap](docs/v1/ROADMAP.md)
 
-## What is Agateon?
+> **v1.0.0 Clean-Slate Rebuild**: `main` is the clean-slate `v1.0.0` architecture (**M0** complete, entering **M1 / Prototype 1**). Legacy `v0.90.0` is permanently preserved on branch [`release/v0.90`](https://github.com/randomgitsrc/agateon/tree/release/v0.90) and tag [`v0.90.0`](https://github.com/randomgitsrc/agateon/releases/tag/v0.90.0).
 
-Agateon is a **local stateful AI agent control-plane runtime** (Python 3.8+ stdlib + PyYAML + SQLite WAL, no external database or daemon required). Instead of trusting an LLM agent to self-report "done" inside a long chat session, Agateon turns a high-level **Intent** into bounded, verifiable **WorkUnits**, executes them in isolated environments across pluggable agent harnesses (DSH, Claude Code, Codex, OpenCode, or any CLI), and gates completion on **independent 4-state verification** (`PASS` / `FAIL` / `UNKNOWN` / `NEEDS_HUMAN_DECISION`).
-
-Behavior is governed by **composable versioned Profiles** (`general-task`, `research-evidence`, `software-task`, or compositions like `research-evidence+software-task`) that drive isolation mode (`git_worktree` vs `workspace`), worker/reviewer role templates, default verification commands, and claim/semantic-review gates. Everything is accessible through one shared engine via **CLI (`agate-rt.py`)**, **local HTTP API**, **MCP Server**, and a **standalone local Web UI**.
-
-> agent gates on → Agateon
+---
 
 ## Why Agateon?
 
-LLM agents are powerful but brittle on multi-step work: context degrades, edits spill outside scope, rate limits stall progress, and "looks right" becomes the only quality signal. Agateon moves control and verification out of the agent's prompt and into a deterministic local control plane:
+In the AI era, execution is getting cheap — **human attention is the scarcest, most expensive resource**.
 
-- **Profile-driven execution & assurance.** Profiles declare isolation mode (`git_worktree` for code vs `workspace` for non-code tasks), worker/reviewer role instructions, default verification commands, and strictness rules (`require_claims_evidence`, `require_semantic_review`). Composing profiles (`a+b`) applies strictest-wins merging so safety never downgrades.
-- **Transactional state & crash recovery.** Every `Task`, `WorkUnit`, `Dispatch`, `AssuranceRecord`, and `Event` commits atomically to local SQLite WAL (`.agate-runtime/runtime.db`). Intent is recorded before external launch; interrupted runs converge deterministically via 5-way `UNKNOWN` reconciliation without duplicate side effects.
-- **Mechanical isolation & independent verification.** Software tasks run in detached Git Worktrees with mechanical changeset scope audits; verification runs outside the Worker context via deterministic `argv` commands, artifact SHA-256 checks, and optional independent semantic review using a separate candidate model.
-- **Unified Human Attention Queue.** Scope violations, workspace conflicts, unbacked claims, and `NEEDS_HUMAN_DECISION` verdicts surface in one inbox across CLI, HTTP API, MCP, and Web UI (`APPROVE` / `REJECT` / `RETRY`).
+Modern AI coding harnesses (Claude Code, OpenAI Codex, OpenCode, DeepSeek Harness) are already extraordinary executors. They natively ship Git worktrees, subagents, `SKILL.md` / MCP loading, and local sandboxes. Yet people still feel forced to babysit sessions and read walls of diffs because single-session harnesses lack a **verifiable control plane**:
 
-## How it works
+- Can you walk away knowing an agent won't escape into your original workspace or trigger irreversible external actions?
+- Can you trust that "all subtasks passed" actually satisfies your original goal — without the model silently weakening acceptance criteria?
+- If you start with a blank harness (or switch vendors tomorrow), do your workflows, skills, and project knowledge survive?
 
+**Agateon sits *above* your existing harnesses** so you can hand off complex, open-domain goals and verify the outcome quickly from concise, objective evidence — without becoming a full-time AI babysitter.
+
+---
+
+## What Agateon Does (and Deliberately Does NOT Do)
+
+### Four Core Pillars
+1. **Goal-Driven Verifiable Delivery**: Anchors every mission to an immutable `OutcomeContract` (explicitly tagging `user_explicit`, `model_derived`, and `unconfirmed_assumption` clauses), runs outcome-oriented tiered verification (`Tier 1` deterministic evidence → `Tier 2` single-harness isolated-context review → optional `Tier 3` cross-model review), and delivers a **concise, evidence-backed `Verifiable Receipt`** anchored by a local SHA-256 hash-chain ledger.
+2. **Profile-Driven Flows & Blank-Harness Skill Provisioning**: Separates **`Profile`** (control-plane orchestration & governance blueprint) from **`Skill`** (AAIF open-standard `SKILL.md` equipment provisioned to harnesses). Even with a brand-new blank harness, Agateon can discover, adapt, risk-scan, and ephemerally inject skills without polluting your project or global config.
+3. **True Execution-Time Isolation & `Pre-Action Gate`**: Never confuses directory separation (`git worktree` / CoW staged copy) with a security boundary. Combines workspace separation + runtime-probed OS/container sandboxing + `Pre-Action Gate` with unforgeable, atomic-budget `ActionGrant` tokens for external side effects.
+4. **Vendor-Neutral Local Memory & Minimal Supervision**: Stores preferences, workspace knowledge, and verified Profiles/Skills locally in SQLite WAL (with write-time AUDN curation). Runs autonomously by default, silences non-blocking scope creep into `Follow-up Proposals`, and only escalates genuine high-risk or ambiguous decisions to `Human Inbox`.
+
+### Clear Boundaries
+- **Works with ONE harness**: No mandatory multi-vendor setup and no extra raw LLM API keys required (Harness-First).
+- **Drives native harness capabilities instead of rebuilding them**: Uses native worktrees, sandboxes, JSON schemas, and `SKILL.md` loaders where available; provides control-plane fallbacks where harnesses fall short (non-Git directories, shared `.git` protection, external side effects).
+- **Explicit non-goals**: Not an LLM API proxy/gateway, not a coding harness, not a heavy code-diff IDE, not an IM channel router, and not a corporate org-chart ERP.
+
+---
+
+## Architecture & Repository Layout
+
+Agateon v1.0.0 uses a **Hexagonal (Ports-and-Adapters) Python 3.11+ `src/` layout** with a lightweight, Cordis-inspired extension registry (`src/agateon/plugins/`) for clean pluggability without heavy IoC framework overhead:
+
+```text
+agateon/
+├── AGENTS.md                         # Entry index for multi-harness collaboration
+├── .agents/                          # Distributed multi-agent dev protocol (v6.2)
+│   ├── PROTOCOL.md                   # Lock/CAS, dev/auto-dev, L1/L2/L3, platform adapters
+│   ├── PLAYBOOK.md                   # Concise engineering handbook & hygiene commands
+│   ├── lock.json                     # Global distributed lease lock (v2)
+│   └── scripts/init.sh               # Quick environment bootstrap & baseline health check
+├── docs/v1/
+│   ├── PRODUCT-BASELINE.md           # Frozen product design baseline
+│   ├── ARCHITECTURE-AND-PROTO1.md    # Architecture & Prototype 1 engineering spec
+│   └── ROADMAP.md                    # Living M0–M4 milestone & decision ledger
+├── src/agateon/
+│   ├── domain/                       # Pure 9 first-class domain models (zero I/O)
+│   ├── plugins/                      # Extension Protocols & lightweight Registry (entry_points)
+│   ├── storage/                      # SQLite WAL, migrations, SHA-256 hash-chain ledger
+│   ├── isolation/                    # OS Sandbox backends, 5-test Runtime Probe, Workspace Isolators
+│   ├── adapters/                     # Thin Harness Adapters (OpenCode, future DSH/Claude/Codex) & CmdStream
+│   ├── control/                      # Deterministic Control Plane (Contract, Gate, Assurance, Flow, Skills, Memory)
+│   ├── cli/                          # First-class CLI (`agateon ... --json`)
+│   ├── api/                          # M3: FastAPI /api/v1/* + OpenAPI 3.1 + SSE
+│   └── mcp/                          # M3: Thin MCP facade over Control Plane
+├── web/                              # M3: API-First Desktop + Mobile PWA Workbench
+└── tests/
+    ├── unit/                         # Fast deterministic unit tests
+    ├── security/                     # Real OS sandbox positive/negative escape & Gate tests
+    └── integration/                  # End-to-end Git, non-Git & real-harness vertical slices
 ```
-Intent + Outcome + Claims
-  │ bound to Composable Profile(s) (general-task / research-evidence / software-task / a+b)
-  ▼
-Task ──▶ WorkUnits (ScopeSpec · depends_on · expected_outputs · VerifySpec · tier/role)
-  │ scheduled in dependency-gated, scope-disjoint Waves (WorkUnitScheduler + DispatchTierRouter)
-  ▼
-Dispatch (frozen contract SHA-256 · role templates injected · Git Worktree or workspace isolation)
-  │ executed via pluggable Harness Adapter (DSH / Claude Code / Codex / OpenCode / Subprocess CLI)
-  ▼
-Independent Assurance (DeterministicVerifier + optional IndependentSemanticReviewer)
-  ├── PASS                 ──▶ controlled changeset import ──▶ next Wave / Task COMPLETED
-  ├── FAIL                 ──▶ bounded failure recorded (never silently retried on business failure)
-  └── UNKNOWN / NEEDS_HUMAN_DECISION ──▶ Human Attention Queue (CLI / HTTP / MCP / Web UI)
-```
 
-Full runtime architecture, CLI reference, and migration playbook: [`docs/guides/v0.9.0-runtime-guide.md`](docs/guides/v0.9.0-runtime-guide.md).
+**Strict acyclic dependency flow**: `domain` ← `plugins` / `storage` ← `isolation` / `adapters` ← `control` ← `cli` / `api` / `mcp`.
 
-## Quick start
+---
 
-1. **Install Agateon** (versioned layout under `~/.agate/vX.Y.Z/` with `latest` / `current` pointers):
-   ```bash
-   curl -sSL https://raw.githubusercontent.com/randomgitsrc/agateon/main/install.sh | bash
-   ```
-   Version management commands (see [`agate/UPGRADING.md`](agate/UPGRADING.md) for the full lifecycle matrix):
-   ```bash
-   install.sh --versions                                  # enter versioned layout explicitly
-   python3 ~/.agate/scripts/agate-install.py latest       # update to the latest version (idempotent)
-   python3 ~/.agate/scripts/agate-install.py v0.90.0      # pin a specific version
-   python3 ~/.agate/scripts/agate-install.py --check      # environment probe
-   ```
-2. **Run a task with the v0.9.0 Control-Plane Runtime (`agate-rt.py`):**
-   ```bash
-   # Create a Task with a single or composed Profile (a+b) and optional Claims
-   python3 agate/scripts/agate-rt.py create \
-     --task-id T1 --title "Ship Feature X" --intent "Implement and verify feature X" \
-     --profile software-task --claim "All unit tests pass"
+## Development Status & Quick Check
 
-   # Plan bounded WorkUnits (supports --depends-on, --tier, --role, --verify-cmd)
-   python3 agate/scripts/agate-rt.py plan \
-     --task-id T1 --wu-id wu1 --objective "Update src/app.py" \
-     --include "src/" --expected-output "src/app.py" --verify-cmd "python3 -m pytest -q"
-
-   # Execute dependency-gated, scope-disjoint waves
-   python3 agate/scripts/agate-rt.py schedule --task-id T1
-
-   # Inspect tasks or resolve Human Attention items
-   python3 agate/scripts/agate-rt.py list-tasks
-   python3 agate/scripts/agate-rt.py attention --task-id T1
-   ```
-3. **Launch the local Web UI / HTTP API or MCP Server:**
-   ```bash
-   python3 agate/scripts/agate-rt.py serve-http --port 8765   # JSON API + Web UI at http://127.0.0.1:8765/ui
-   python3 agate/scripts/agate-rt.py serve-mcp                # JSON-RPC 2.0 MCP Server over stdio
-   ```
-4. **(Optional) Register platform orchestrator & git hooks** for the Markdown workflow:
-   ```bash
-   python3 ~/.agate/scripts/agate-setup.py
-   ```
-
-## Supported harnesses & platforms
-
-| Harness / Platform | Runtime Adapter (`agate/adapters/`) | Legacy P0–P8 Setup (`agate-setup.py`) |
-|--------------------|-------------------------------------|---------------------------------------|
-| DSH                | `DshAdapter` (`dsh acp --headless` + Cordis plugin) | Agent-preset trio |
-| Claude Code        | `ClaudeCodeAdapter`                 | Agent markdown file |
-| Codex              | `CodexCliAdapter`                   | Skill registration |
-| OpenCode           | `OpenCodeAdapter`                   | Agent markdown file |
-| Custom CLI         | `SubprocessCliAdapter`              | — |
-
-Platform details (including native Windows / Git for Windows) are in [`agate/platform-notes.md`](agate/platform-notes.md) and [`agate/SETUP.md`](agate/SETUP.md).
-
-## Legacy compatibility mode (P0–P8 Markdown protocol)
-
-Agateon v0.9.0 remains **100% backward-compatible** with existing `P0–P8` + `P6.5` Markdown tasks (`agate-workspace/tasks/`), phase cards (`agate/WORKFLOW.md`), and `check-*.py` git hooks:
-
-- Runtime state lives in `.agate-runtime/` and never mutates `agate-workspace/tasks/`.
-- Import historical Markdown tasks & `gate-events.jsonl` read-only into SQLite/Web UI with `agate-rt.py import-legacy --tasks-dir agate-workspace/tasks`.
-- Export hash-chained `gate-events.jsonl` (validated by `agate/scripts/check-events.py`) with `agate-rt.py export-ledger --task-id <ID> --output <DIR>`.
-- Roll back to pure Markdown mode at any time by removing `.agate-runtime/`.
-
-## Uninstalling
+Agateon v1.0.0 is built incrementally in small, verifiable vertical slices:
+- **M0 (Done)**: Clean-slate repository layout, frozen docs, `.agents/` distributed dev foundation & CI.
+- **M1 (Next — Prototype 1)**: Linux/WSL2 OS Sandbox + 5-test positive/negative runtime probe → `Pre-Action Gate` → real **OpenCode** single-harness vertical slice → evidence-gap verification & SHA-256 `Verifiable Receipt`.
+- **M2–M4**: Profile DAG + Skill lifecycle + AUDN Memory + **DSH** adapter (M2) → API-First Web/Mobile PWA & MCP (M3) → macOS/Claude/Codex & `v1.0.0` release (M4).
 
 ```bash
-# Remove platform artifacts + every project agateon was installed into (incl. git hooks), then the body
-python3 ~/.agate/scripts/agate-setup.py --uninstall --all-projects --purge
-```
-
-Three guarantees:
-
-| Guarantee | Detail |
-|-----------|--------|
-| **Never deletes your files by mistake** | Every removal is gated on **verified ownership** (symlink points into this install? content equals the authoritative template?); anything unprovable is **kept and reported**, never guessed at |
-| **Never touches your work data** | `agate-workspace/` (tasks / retros / tech debt), `.agate-runtime/`, `.agate-version`, `AGENTS.md` etc. are **reported, not deleted** — those are your results, not install artifacts |
-| **Leaves no broken state** | Any hook that existed before is backed up at install time and **restored** on uninstall; otherwise you would be left with dangling symlinks to deleted scripts (**a stale copy-mode hook stays executable and makes `git commit` fail outright (a dangling symlink, or a non-executable copy, is silently ignored by git)**) |
-
-Step by step:
-
-```bash
-python3 ~/.agate/scripts/agate-setup.py --list                      # see what is installed (incl. ledger projects)
-python3 ~/.agate/scripts/agate-setup.py --uninstall --dry-run       # preview removals
-python3 ~/.agate/scripts/agate-setup.py --uninstall --scope global  # global artifacts only
-python3 ~/.agate/scripts/agate-setup.py --uninstall --all-projects  # global + every ledged project
-python3 ~/.agate/scripts/agate-setup.py --uninstall --purge         # then delete the body itself
-```
-
-If the install root is not the default (i.e. `AGATE_HOME` was set), substitute the real path for `~/.agate`; `--list` prints it.
-
-## Documentation
-
-| If you want to… | Read |
-|-----------------|------|
-| Use the v0.9.0 Control-Plane Runtime (Profiles, CLI, HTTP API, MCP, Web UI, migration) | [`docs/guides/v0.9.0-runtime-guide.md`](docs/guides/v0.9.0-runtime-guide.md) |
-| Read the installed package entry point (for agents and users) | [`agate/AGENTS.md`](agate/AGENTS.md) |
-| Integrate Agateon into a project for the first time | [`agate/SETUP.md`](agate/SETUP.md) |
-| Understand the legacy P0–P8 Markdown workflow and pruning rules | [`agate/WORKFLOW.md`](agate/WORKFLOW.md) |
-| Look up rules & schemas (`phases.yaml` / `dispatch.yaml` / `roles.yaml` / `dispatch-tiers.yaml`) | [`agate/rules/`](agate/rules/) |
-| Adapt Agateon to your platform (DSH / Claude Code / Codex / OpenCode / Windows) | [`agate/platform-notes.md`](agate/platform-notes.md) |
-| Review design boundaries & trust model | [`agate/LIMITATIONS.md`](agate/LIMITATIONS.md) |
-| Check breaking changes before upgrading | [`agate/UPGRADING.md`](agate/UPGRADING.md) |
-| Look up the glossary / architecture decision records | [`agate/CONTEXT.md`](agate/CONTEXT.md) · [`agate/adr.md`](agate/adr.md) |
-| Run the test suite (maintainers) | [`agate/tests/README.md`](agate/tests/README.md) |
-
-## Design boundaries
-
-Agateon is a **local-first** control plane (SQLite WAL + Git Worktree / workspace isolation), not an OS-level security sandbox or distributed multi-tenant scheduler. It mechanically enforces state transactions, scope boundaries, deterministic command verification, and Worker/Reviewer candidate separation — while verification depth still depends on the `VerifySpec` / tests you declare and the model diversity of your configured candidates. See [`agate/LIMITATIONS.md`](agate/LIMITATIONS.md) for the full trust model and runtime requirements.
-
-## Contributing
-
-Agateon itself is developed with Agateon. Start at [`agate/AGENTS.md`](agate/AGENTS.md) and run the test suite with (add `-n auto` for parallel speedup):
-
-```bash
-python3 -m pytest agate/tests/
+# Run the quick baseline health check (Python 3.11+, ruff, pytest)
+./.agents/scripts/init.sh
 ```
 
 ## License
 
-[MIT](LICENSE)
+See [LICENSE](LICENSE).

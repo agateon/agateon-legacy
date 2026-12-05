@@ -1,9 +1,0 @@
-<svg width="900" height="220" viewBox="0 0 900 220" xmlns="http://www.w3.org/2000/svg">
-  <g transform="translate(30,20) scale(0.42)">
-    <rect x="178" y="70" width="44" height="260" rx="10" fill="#FAF9F4" transform="rotate(-13 200 70)"/>
-    <rect x="178" y="70" width="44" height="260" rx="10" fill="#FAF9F4" transform="rotate(13 200 70)"/>
-    <rect x="140" y="185" width="120" height="34" rx="8" fill="#1D9E75"/>
-    <path d="M158 202 L182 218 L242 178" fill="none" stroke="#0A1F1A" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
-  </g>
-  <text x="220" y="135" font-family="Poppins" font-weight="500" font-size="76" fill="#FAF9F4" letter-spacing="1">Agateon</text>
-</svg>

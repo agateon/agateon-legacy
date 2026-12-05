@@ -1,5 +1,0 @@
-警告: .agate-version 格式非法（应为 agate: vX.Y.Z），回退全局 current
-AGATE_ROOT=/tmp/opencode/tag0008-p6/home-bdd14/.agate/v0.44.0
-AGATE_VERSION=v0.44.0
-AGATE_REASON=全局 current
-EXIT_CODE: 0

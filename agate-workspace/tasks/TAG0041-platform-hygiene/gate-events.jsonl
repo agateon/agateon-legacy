@@ -1,2 +1,0 @@
-{"cmd":"check-gate.py P0","event":"gate_run","exit":2,"phase":"P0","prev_hash":"e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855","runner":"pre-commit","ts":"2026-09-29T04:54:18.484871Z"}
-{"event":"state_transition","from":"","phase":"P0","prev_hash":"11617738fd93a8f92198a8ec81cc61fb4332acc4f607cebc5b47e6034f2efc2d","to":"P0","ts":"2026-09-29T04:54:18.484967Z"}

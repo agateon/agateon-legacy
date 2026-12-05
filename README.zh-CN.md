@@ -1,172 +1,91 @@
-<p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-lockup-dark-bg.svg">
-    <img alt="Agateon" width="320" src="docs/brand/logo-lockup.svg">
-  </picture>
-</p>
-
 # Agateon
-> 一套面向 AI Agent 的 Intent-to-Outcome 有状态控制面运行时，用构建系统验证编译器的方式验证自主执行结果。
 
-[![version](https://img.shields.io/badge/version-v0.90.0-blue)](https://github.com/randomgitsrc/agateon)
-[![license](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+**运行在各类 AI Harness 之上的开放域、目标驱动、可验证智能控制面。**
 
-[English](README.md) | [中文](README.zh-CN.md)
+[English (README.md)](README.md) · [产品设计基线（已冻结）](docs/v1/PRODUCT-BASELINE.md) · [架构与 Prototype 1 方案](docs/v1/ARCHITECTURE-AND-PROTO1.md) · [里程碑台账](docs/v1/ROADMAP.md)
 
-## Agateon 是什么？
+> **v1.0.0 彻底断代重构**：当前 `main` 分支为全新设计的 `v1.0.0` 代码库（**M0** 已完成，即将进入 **M1 / Prototype 1** 工程验证）。旧版 `v0.90.0` 已完整永久保留在 [`release/v0.90`](https://github.com/randomgitsrc/agateon/tree/release/v0.90) 分支与 [`v0.90.0`](https://github.com/randomgitsrc/agateon/releases/tag/v0.90.0) 发布标签中。
 
-Agateon 是一套**本地有状态 AI Agent 控制面运行时（Control-Plane Runtime）**（仅需 Python 3.8+ 标准库、`pyyaml` 与内置 SQLite WAL，无需外部数据库或常驻服务）。它不再指望 LLM Agent 在长对话里“自觉汇报完成”，而是把高层 **Intent（意图）** 拆解为有界、可验证的 **WorkUnit**，通过可插拔 Harness 适配器（DSH、Claude Code、Codex、OpenCode 或任意 CLI）在隔离环境中执行，并由**独立四态验证层**（`PASS` / `FAIL` / `UNKNOWN` / `NEEDS_HUMAN_DECISION`）把关交付。
+---
 
-不同类型任务的行为由**可组合的版本化 Profile**（`general-task`、`research-evidence`、`software-task`，或 `research-evidence+software-task` 组合）统一驱动，自动决定隔离模式（`git_worktree` 与 `workspace`）、Worker/Reviewer 角色模板、默认验证命令以及 Claim/语义复核门禁。所有能力通过同一引擎暴露给 **CLI（`agate-rt.py`）**、**本地 HTTP API**、**MCP Server** 与 **独立本地 Web UI**。
+## 为什么要做 Agateon？
 
-> agent gates on → Agateon
+AI 时代，算力与执行力越来越便宜，**人类稀缺而昂贵的注意力才是真正的瓶颈**。
 
-## 为什么用 Agateon？
+主流底层 Harness（Claude Code、OpenAI Codex、OpenCode、DeepSeek Harness）本身已经是极强的执行引擎，也原生具备 Git worktree、子代理、`SKILL.md`/MCP 加载与基础沙箱。但人们依然不敢放心把复杂任务交出去、不得不频繁盯过程和看代码 Diff，根因在于缺少一层**可信、可验证的控制面**：
 
-LLM Agent 在多步任务中容易上下文污染、改越界文件、因限流卡死，最后只剩“看起来差不多”。Agateon 把状态控制与质量门禁从 Agent 提示词中抽离出来，交由确定性本地控制面执行：
+- 你敢不敢放心走开，确信 Agent 不会越权改坏原始目录，也不会擅自触发不可逆外部操作？
+- 你敢不敢相信“子任务全绿”真的满足了你的总目标，而不是模型悄悄放宽了验收标准？
+- 如果你只装了一个空白 Harness，或者明天想换一家模型/工具，你的工作流、技能与项目记忆还在吗？
 
-- **Profile 驱动执行与验证规则。** 每个 Profile 声明隔离模式（代码任务强制 `git_worktree`，非代码任务走 `workspace` 无需 Git）、角色模板（自动注入 Dispatch Context View）、默认验证命令与严格度门禁（`require_claims_evidence`、`require_semantic_review`）；多 Profile 组合（`a+b`）遵循“取严不降级”原则。
-- **事务化状态与崩溃收敛。** 所有 `Task`、`WorkUnit`、`Dispatch`、`AssuranceRecord` 与 `Event` 在本地 SQLite WAL（`.agate-runtime/runtime.db`）中单事务落盘；先落 intent 再派发外部进程，中断后通过 5 路 `UNKNOWN` 收敛机制恢复，不重复触发副作用。
-- **机械隔离与独立验证。** 软件工程任务在独立 detached Git Worktree 中运行并做机械变更集越权审计；验证在 Worker 上下文之外通过非 shell `argv` 命令、产物 SHA-256 与可选的独立候选语义复核完成，防止“自写自审假绿”。
-- **统一人工介入队列（Human Attention Queue）。** 越权修改、工作区冲突、无证据支撑的 Claim 或 `NEEDS_HUMAN_DECISION` 统一收敛到介入队列，可在 CLI / HTTP / MCP / Web UI 一键裁决（`APPROVE` / `REJECT` / `RETRY`）。
+**Agateon 站在已有 Harness 之上**，把“靠人盯着才放心”变成**“把目标交出去，凭客观证据快速核验交付结果”**。
 
-## 工作原理
+---
 
+## 核心价值与清晰边界
+
+### 四项核心能力
+1. **以总 Goal 达成为终点的可验证交付**：用不可变 `OutcomeContract` 锚定总目标（显式区分 `user_explicit` 用户明确要求、`model_derived` 模型推导与 `unconfirmed_assumption` 待确认假设），按「任务风险 × 证据质量 × 成本」执行分级验证（`Tier 1` 外部确定性证据 → `Tier 2` 单 Harness 隔离上下文复核 → 可选 `Tier 3` 异源交叉复核），交付带本地 SHA-256 哈希链的 **精炼可读 `Verifiable Receipt`（交付凭证）**。
+2. **`Profile` 驱动任务流，为空白 Harness 按需装配 `Skill`**：彻底分离 **`Profile`**（给 Agateon 控制面用的 6 要素任务流与治理蓝图）与 **`Skill`**（给底层 Harness 用的 AAIF 开放标准 `SKILL.md` 执行装备）。即使用户只有空白 Harness，Agateon 也能按需调研、整改与风险扫描，并无污染按次注入执行，验收通过后再分级沉淀。
+3. **执行期真隔离与 `Pre-Action Gate` 门禁**：绝不把目录分离（`git worktree` / CoW 暂存副本）等同于安全边界；组合“工作区分离 + 启动期正反向实测的 OS/容器沙箱 + 保护共享 `.git` 元数据 + 不可伪造原子预算的 `ActionGrant` 与前置物理门禁”，守住原始文件与外部资源底线。
+4. **厂商中立的本地记忆与极低人工监督成本**：用户偏好、工作区知识与经验证的 `Profile`/`Skill` 全部沉淀在本地 SQLite WAL 中（写时 AUDN 冲突消解），不锁死任何一家 AI 厂商；默认自主运转，非阻塞目标扩张静默归档为 `Follow-up Proposal`，仅高风险或高歧义决策进入极简 `Human Inbox`。
+
+### 明确边界（不做什么）
+- **只装 1 家 Harness 即可完整使用**：Harness-First 原则，不强制配置额外裸 LLM API Key。
+- **优先驱动 Harness 原生能力，不重复造轮子**：底层已具备的 worktree、沙箱、结构化 JSON 输出与 `SKILL.md` 加载直接驱动；只在 Harness 覆盖不到之处（非 Git 暂存回写、共享 `.git` 防护、外部副作用门禁）由控制面补齐。
+- **明确不做**：不做 LLM API 代理/模型网关、不做底层 Coding Harness、不做重型代码 Diff IDE、不做 IM 聊天通道网关、不做企业组织架构 ERP。
+
+---
+
+## 架构与目录结构
+
+Agateon v1.0.0 采用 **Python 3.11+ 六边形分层（Ports & Adapters）`src/` 布局**，吸收 Cordis 插件化思想的精华——在 `src/agateon/plugins/` 提供极轻量、基于标准 `Protocol` 与 `entry_points` 的扩展注册表（支撑 Harness、OS 沙箱、隔离器与 Tier 1 校验器的干净扩展），同时拒绝重型 IoC 容器与热重载复杂度：
+
+```text
+agateon/
+├── AGENTS.md                         # 多 Harness 协同开发极简入口索引
+├── .agents/                          # 分布式多 Agent 自主研发基座（v6.2）
+│   ├── PROTOCOL.md                   # 租约锁/CAS、dev/auto-dev、L1/L2/L3 与三平台适配器
+│   ├── PLAYBOOK.md                   # 精简核心工程手册与门禁命令
+│   ├── lock.json                     # 全局固定路径分布式锁（v2）
+│   └── scripts/init.sh               # 快速环境自举与基线健康冒烟脚本
+├── docs/v1/
+│   ├── PRODUCT-BASELINE.md           # 已冻结的产品设计基线
+│   ├── ARCHITECTURE-AND-PROTO1.md    # 架构定型与 Prototype 1 工程方案
+│   └── ROADMAP.md                    # M0–M4 轻量里程碑与已冻结决策台账
+├── src/agateon/
+│   ├── domain/                       # 纯净的 9 个一等领域模型（零 I/O 依赖）
+│   ├── plugins/                      # 轻量扩展 Protocol 与注册表（支持 entry_points 发现）
+│   ├── storage/                      # SQLite WAL、Schema 迁移与 SHA-256 哈希链账本
+│   ├── isolation/                    # OS 沙箱封装、5 项正反向越权探针、工作区隔离器
+│   ├── adapters/                     # 薄 Harness 适配器（OpenCode，后续 DSH/Claude/Codex）与 CmdStream
+│   ├── control/                      # 确定性控制面（Contract、Gate、Assurance、Flow、Skills、Memory）
+│   ├── cli/                          # 一等 CLI（`agateon ... --json`）
+│   ├── api/                          # M3：FastAPI `/api/v1/*` + OpenAPI 3.1 + SSE
+│   └── mcp/                          # M3：极薄 MCP 封装层
+├── web/                              # M3：纯 API 驱动的桌面 + 手机 PWA 工作台
+└── tests/
+    ├── unit/                         # 快速确定性单元测试
+    ├── security/                     # 真实 OS 沙箱正反向越权与 Pre-Action Gate 测试
+    └── integration/                  # Git、非 Git 与真实 Harness 端到端垂直切片测试
 ```
-Intent + Outcome + Claims
-  │ 绑定单一或组合 Profile（general-task / research-evidence / software-task / a+b）
-  ▼
-Task ──▶ WorkUnits（ScopeSpec · depends_on · expected_outputs · VerifySpec · tier/role）
-  │ 按依赖与文件域不重叠切分波次并发调度（WorkUnitScheduler + DispatchTierRouter）
-  ▼
-Dispatch（冻结契约 SHA-256 · 注入角色模板 · Git Worktree 或 workspace 隔离）
-  │ 经可插拔 Harness 适配器执行（DSH / Claude Code / Codex / OpenCode / Subprocess CLI）
-  ▼
-独立验证层（DeterministicVerifier + 可选 IndependentSemanticReviewer）
-  ├── PASS                 ──▶ 受控回写变更集 ──▶ 下一波次 / Task COMPLETED
-  ├── FAIL                 ──▶ 记录失败并收敛（业务/验证失败绝不静默换模型重试）
-  └── UNKNOWN / NEEDS_HUMAN_DECISION ──▶ Human Attention Queue（CLI / HTTP / MCP / Web UI）
-```
 
-完整架构、CLI 命令与迁移回滚手册见 [`docs/guides/v0.9.0-runtime-guide.md`](docs/guides/v0.9.0-runtime-guide.md)。
+**严格单向无环依赖**：`domain` ← `plugins` / `storage` ← `isolation` / `adapters` ← `control` ← `cli` / `api` / `mcp`。
 
-## 快速开始
+---
 
-1. **安装 Agateon**（进入 `~/.agate/vX.Y.Z/` 版本管理布局，含 `latest` / `current` 指针）：
-   ```bash
-   curl -sSL https://raw.githubusercontent.com/randomgitsrc/agateon/main/install.sh | bash
-   ```
-   版本管理命令（完整安装/迁移/回退口径见 [`agate/UPGRADING.md`](agate/UPGRADING.md)）：
-   ```bash
-   install.sh --versions                                  # 显式进入版本管理布局
-   python3 ~/.agate/scripts/agate-install.py latest       # 更新到最新版（幂等）
-   python3 ~/.agate/scripts/agate-install.py v0.90.0      # 钉指定版本
-   python3 ~/.agate/scripts/agate-install.py --check      # 环境探测
-   ```
-2. **使用 v0.9.0 控制面运行时（`agate-rt.py`）跑通任务：**
-   ```bash
-   # 创建任务（支持单一或组合 Profile `a+b` 与显式 `--claim`）
-   python3 agate/scripts/agate-rt.py create \
-     --task-id T1 --title "交付特性 X" --intent "实现并验证特性 X" \
-     --profile software-task --claim "核心单测全部通过"
+## 当前进展与快速自检
 
-   # 规划有界 WorkUnit（支持 --depends-on / --tier / --role / --verify-cmd）
-   python3 agate/scripts/agate-rt.py plan \
-     --task-id T1 --wu-id wu1 --objective "更新 src/app.py" \
-     --include "src/" --expected-output "src/app.py" --verify-cmd "python3 -m pytest -q"
-
-   # 按依赖与文件域无冲突自动分波次调度执行
-   python3 agate/scripts/agate-rt.py schedule --task-id T1
-
-   # 查看任务列表或处理人工介入队列
-   python3 agate/scripts/agate-rt.py list-tasks
-   python3 agate/scripts/agate-rt.py attention --task-id T1
-   ```
-3. **启动本地 Web UI / HTTP API 或 MCP Server：**
-   ```bash
-   python3 agate/scripts/agate-rt.py serve-http --port 8765   # JSON API + Web UI（http://127.0.0.1:8765/ui）
-   python3 agate/scripts/agate-rt.py serve-mcp                # stdio JSON-RPC 2.0 MCP Server
-   ```
-4. **（可选）注册平台编排身份与 git hooks**（用于经典 Markdown 工作流）：
-   ```bash
-   python3 ~/.agate/scripts/agate-setup.py
-   ```
-
-## 支持的 Harness 与平台
-
-| Harness / 平台 | 运行时适配器（`agate/adapters/`） | 经典 P0–P8 接入（`agate-setup.py`） |
-|----------------|-----------------------------------|-------------------------------------|
-| DSH            | `DshAdapter`（`dsh acp --headless` + Cordis 插件） | agent-preset 三件套 |
-| Claude Code    | `ClaudeCodeAdapter`               | agent markdown 文件 |
-| Codex          | `CodexCliAdapter`                 | skill 注册 |
-| OpenCode       | `OpenCodeAdapter`                 | agent markdown 文件 |
-| 自定义 CLI     | `SubprocessCliAdapter`            | — |
-
-各平台能力差异（含原生 Windows / Git for Windows）见 [`agate/platform-notes.md`](agate/platform-notes.md) 与 [`agate/SETUP.md`](agate/SETUP.md)。
-
-## 历史兼容模式（P0–P8 Markdown 协议）
-
-Agateon v0.9.0 **100% 向下兼容** 既有 `P0–P8` + `P6.5` Markdown 协议（`agate-workspace/tasks/`、`agate/WORKFLOW.md` 阶段卡片与 `check-*.py` git hooks）：
-
-- 运行时状态独立落在 `.agate-runtime/`，绝不改写历史 `agate-workspace/tasks/`。
-- 可通过 `agate-rt.py import-legacy --tasks-dir agate-workspace/tasks` 只读导入历史任务与事件账本，在 Web UI / CLI 中统一查看。
-- 可通过 `agate-rt.py export-ledger --task-id <ID> --output <DIR>` 导出通过 `agate/scripts/check-events.py` 校验的标准哈希链 `gate-events.jsonl`。
-- 随时删除 `.agate-runtime/` 即可无损退回纯 Markdown 模式。
-
-## 卸载
+采用小步快跑、每步可实跑验证的里程碑推进：
+- **M0（已完成）**：全新断代目录结构、冻结基线文档、`.agents/` 分布式研发基座与 CI。
+- **M1（下一阶段 · Prototype 1）**：Linux/WSL2 OS 沙箱与正反向 5 项越权探针 → `Pre-Action Gate` 门禁 → 真实 **OpenCode** 单 Harness 垂直切片 → 证据缺口验证与 SHA-256 `Verifiable Receipt`。
+- **M2–M4**：Profile 任务流、Skill 生命周期、三层 AUDN 记忆与 **DSH** 接入（M2）→ API-First 工作台与 MCP（M3）→ macOS/Claude/Codex 适配与 `v1.0.0` 发布（M4）。
 
 ```bash
-# 清掉平台接入物 + 所有装过 agateon 的项目（含 git hook），再删本体
-python3 ~/.agate/scripts/agate-setup.py --uninstall --all-projects --purge
+# 运行快速基线健康检查（Python 3.11+、ruff、pytest）
+./.agents/scripts/init.sh
 ```
 
-三条保证：
+## 开源许可
 
-| 保证 | 说明 |
-|------|------|
-| **不误删你的东西** | 删任何文件前先**按事实验证归属**（软链是否指向本安装、内容是否等于权威模板）；证不出来就**保留并报告**，绝不猜着删 |
-| **不动你的工作数据** | `agate-workspace/`（任务 / 复盘 / 技术债）、`.agate-runtime/`、`.agate-version`、`AGENTS.md` 等**只报告不删**——那是你的成果，不是安装物 |
-| **不留坏状态** | 装 hook 时备份过你原有的 hook，卸载时**还原**；否则会留下指向已删脚本的断链或陈旧副本——**复制模式（含 Windows）下的陈旧 hook 仍可执行，会让 `git commit` 直接失败**（软链断链、或非可执行的副本，则被 git 静默忽略） |
-
-分步用法：
-
-```bash
-python3 ~/.agate/scripts/agate-setup.py --list                    # 先看装了什么（含台账里的项目）
-python3 ~/.agate/scripts/agate-setup.py --uninstall --dry-run     # 预览将删什么
-python3 ~/.agate/scripts/agate-setup.py --uninstall --scope global  # 只清全局接入物（留项目侧）
-python3 ~/.agate/scripts/agate-setup.py --uninstall --all-projects  # 清全局 + 台账里每个项目
-python3 ~/.agate/scripts/agate-setup.py --uninstall --purge         # 再删本体（收尾）
-```
-
-若安装根不在默认位置（`AGATE_HOME` 覆盖过），把上面命令里的 `~/.agate` 换成实际安装根；`--list` 会打印真实路径。
-
-## 文档
-
-| 如果你要…… | 请读 |
-|-----------------|------|
-| 使用 v0.9.0 控制面运行时（Profile / CLI / HTTP API / MCP / Web UI / 迁移回滚） | [`docs/guides/v0.9.0-runtime-guide.md`](docs/guides/v0.9.0-runtime-guide.md) |
-| 阅读安装包本体入口（面向 Agent 与终端用户） | [`agate/AGENTS.md`](agate/AGENTS.md) |
-| 首次把 Agateon 集成进项目 | [`agate/SETUP.md`](agate/SETUP.md) |
-| 理解经典 P0–P8 Markdown 工作流与裁剪规则 | [`agate/WORKFLOW.md`](agate/WORKFLOW.md) |
-| 查阅规则与 Schema（`phases.yaml` / `dispatch.yaml` / `roles.yaml` / `dispatch-tiers.yaml`） | [`agate/rules/`](agate/rules/) |
-| 适配到你的平台（DSH / Claude Code / Codex / OpenCode / Windows） | [`agate/platform-notes.md`](agate/platform-notes.md) |
-| 查阅设计边界与信任模型 | [`agate/LIMITATIONS.md`](agate/LIMITATIONS.md) |
-| 升级前检查破坏性变更 | [`agate/UPGRADING.md`](agate/UPGRADING.md) |
-| 查阅术语表与架构决策记录 | [`agate/CONTEXT.md`](agate/CONTEXT.md) · [`agate/adr.md`](agate/adr.md) |
-| 运行测试套件（维护者） | [`agate/tests/README.md`](agate/tests/README.md) |
-
-## 设计边界
-
-Agateon 定位为**本地优先（local-first）**控制面（SQLite WAL + Git Worktree / workspace 隔离），而非操作系统级安全沙箱或分布式多租户集群。它以机械方式保证事务状态、文件范围隔离、确定性验证执行与 Worker/Reviewer 候选分离；在此之上，验证深度取决于你声明的 `VerifySpec` / 测试质量与候选模型多样性。完整信任模型与环境要求见 [`agate/LIMITATIONS.md`](agate/LIMITATIONS.md)。
-
-## 参与贡献
-
-Agateon 本身就是用 Agateon 开发的。从 [`agate/AGENTS.md`](agate/AGENTS.md) 开始，用以下命令运行测试套件（加 `-n auto` 并行提速）：
-
-```bash
-python3 -m pytest agate/tests/
-```
-
-## 许可证
-
-[MIT](LICENSE)
+详见 [LICENSE](LICENSE)。

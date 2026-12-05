@@ -1,6 +1,0 @@
-task_id: TAG0034
-phase: READY
-status: active
-judge:
-  enabled: true
-p5_pass_commit: 92edcfc2a8e259e0d8a53b4d7771f4de65e56187

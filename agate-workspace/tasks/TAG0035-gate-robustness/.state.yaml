@@ -1,6 +1,0 @@
-task_id: TAG0035
-phase: READY
-status: active
-p5_pass_commit: a87603c9ddad5130bb347e0cedc40860261a1690
-judge:
-  enabled: true

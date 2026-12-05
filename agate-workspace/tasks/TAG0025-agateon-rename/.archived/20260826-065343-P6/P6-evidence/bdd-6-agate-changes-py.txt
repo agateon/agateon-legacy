@@ -1,8 +1,0 @@
-=== command: grep -n randomgitsrc agate/scripts/agate-changes.py ===
-116:            "https://github.com/randomgitsrc/agateon.git"
-
-=== command: sed -n '116p' agate/scripts/agate-changes.py ===
-            "https://github.com/randomgitsrc/agateon.git"
-
-HAS_NEW_URL: yes
-HAS_OLD_URL_RESIDUE: no

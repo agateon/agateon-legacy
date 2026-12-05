@@ -1,6 +1,0 @@
-=== bdd-02 ===
-fixture dir: /tmp/opencode/tag0002-p6-fixture.rpSpRf/bdd2.XubW4y
-GATE P6: 证据目录非空，FAIL=0，NC=0，P6_TOTAL=2。BDD 总数对照由 check-p6-provenance.sh 审计 3 自动执行。
-GATE_EXIT_CODE: 2
-断言: P6 gate exit 2（缺省任务走既有功能口径，与改造前一致）（实测 gate exit=2）——验证执行完成，断言通过
-EXIT_CODE: 0
