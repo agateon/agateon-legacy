@@ -259,7 +259,7 @@ tasks:
     bdd_criteria:
       - "cli/main.py 暴露 run-flow（含 --json）串联 Profile DAG -> PlanRevision 重排 -> Skill 生命周期 -> AUDN 记忆 -> Tier 3/2 验收 -> Verifiable Receipt 离线验真"
       - "新增 M2 端到端集成测试标记 @pytest.mark.contract('G2-C7')，全量 hygiene_check.py --strict-contracts 与非真实 Harness 测试 100% 通过"
-    status: IN_REVIEW
+    status: DONE
     depends_on: [T108a]
     fail_count: 0
     review_rounds: 0
