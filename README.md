@@ -51,6 +51,7 @@ agateon/
 │   └── scripts/init.sh               # Quick environment bootstrap & baseline health check
 ├── docs/v1/
 │   ├── PRODUCT-BASELINE.md           # Frozen product design baseline
+│   ├── SYSTEM-TECH-SPEC.md           # Frozen system requirements & technical spec
 │   ├── ARCHITECTURE-AND-PROTO1.md    # Architecture & Prototype 1 engineering spec
 │   └── ROADMAP.md                    # Living M0–M4 milestone & decision ledger
 ├── src/agateon/

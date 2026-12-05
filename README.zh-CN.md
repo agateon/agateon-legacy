@@ -51,6 +51,7 @@ agateon/
 │   └── scripts/init.sh               # 快速环境自举与基线健康冒烟脚本
 ├── docs/v1/
 │   ├── PRODUCT-BASELINE.md           # 已冻结的产品设计基线
+│   ├── SYSTEM-TECH-SPEC.md           # 已冻结的系统需求规格与总体技术方案
 │   ├── ARCHITECTURE-AND-PROTO1.md    # 架构定型与 Prototype 1 工程方案
 │   └── ROADMAP.md                    # M0–M4 轻量里程碑与已冻结决策台账
 ├── src/agateon/
