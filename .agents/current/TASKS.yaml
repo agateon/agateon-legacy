@@ -1,0 +1,132 @@
+goal_id: G1
+branch: dev/auto-dev
+tasks:
+  - id: T000
+    milestone: M1-Bootstrap
+    title: 初始化 G1（Prototype 1）分布式任务状态机与目标盒
+    status: DONE
+    depends_on: []
+    context_files:
+      - .agents/PROTOCOL.md
+      - .agents/PLAYBOOK.md
+      - docs/v1/ARCHITECTURE-AND-PROTO1.md
+    bdd_criteria:
+      - ".agents/current/ 包含 GOAL.md、TASKS.yaml、HANDOFF.md、PROGRESS.jsonl"
+      - ".agents/scripts/init.sh 基线健康检查通过"
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "./.agents/scripts/init.sh"
+
+  - id: T001
+    milestone: M1-Step1
+    title: 实现 domain 9 概念纯净模型与 plugins 四缝轻量扩展注册表
+    status: TODO
+    depends_on: [T000]
+    context_files:
+      - docs/v1/PRODUCT-BASELINE.md
+      - docs/v1/ARCHITECTURE-AND-PROTO1.md
+      - .agents/PLAYBOOK.md
+    bdd_criteria:
+      - "src/agateon/domain/ 定义 9 个一等概念与条款来源、四态裁决、Evidence 四字段等不可变值对象，且零 I/O 导入"
+      - "src/agateon/plugins/ 定义 HarnessAdapter、SandboxBackend、WorkspaceIsolator、Verifier 四类 Protocol 及支持 entry_points 的 ExtensionRegistry"
+      - "单测覆盖模型校验、序列化往返与插件注册/查找/重复冲突处理"
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "ruff check src tests && pytest tests/unit -v"
+
+  - id: T002
+    milestone: M1-Step1
+    title: 实现 Linux/WSL2 OS 沙箱封装与正反向 5 项运行时越权探针套件
+    status: TODO
+    depends_on: [T001]
+    context_files:
+      - docs/v1/ARCHITECTURE-AND-PROTO1.md
+      - .agents/PLAYBOOK.md
+    bdd_criteria:
+      - "src/agateon/isolation/sandbox.py 支持 Linux bwrap 与 unshare 命名空间封装，默认隐藏宿主机 $HOME 并支持最小凭证路径挂载"
+      - "src/agateon/isolation/probe.py 实现正向对照 + 5 项反向越权实测（原目录写拒、敏感目录不可读、默认断网、子进程继承、SIGKILL 零残留）"
+      - "四态判定 PASS/DEGRADED/FAIL/BLOCKED 准确，无沙箱降级时绝不假判 PASS"
+      - "tests/security/ 实跑真实越权子进程，5/5 越权被内核阻断且原目录哈希零变化"
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "ruff check src tests && pytest tests/security -m security -v"
+
+  - id: T003
+    milestone: M1-Step1
+    title: 实现 GitWorktreeIsolator（.git 保护）与 StagedWorkspaceIsolator（CoW 与回写冲突检测）
+    status: TODO
+    depends_on: [T002]
+    context_files:
+      - docs/v1/ARCHITECTURE-AND-PROTO1.md
+      - .agents/PLAYBOOK.md
+    bdd_criteria:
+      - "GitWorktreeIsolator 在沙箱内对主仓库 .git 元数据禁写/只读，验证通过后由控制面在沙箱外执行 diff 与受控回写"
+      - "StagedWorkspaceIsolator 优先使用 CoW（cp --reflink=auto）或安全拷贝，执行期严禁直写原目录，回写前校验原目录基准哈希并在并发修改时触发冲突中止"
+      - "失败/异常退出时隔离区改动安全丢弃，原目录 SHA-256 零变化"
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "ruff check src tests && pytest tests/security tests/unit -v"
+
+  - id: T004
+    milestone: M1-Step2
+    title: 实现 SQLite WAL 哈希链账本与 Pre-Action Gate（不可伪造原子授权 + 本地 Mock 通道验证）
+    status: TODO
+    depends_on: [T001]
+    context_files:
+      - docs/v1/ARCHITECTURE-AND-PROTO1.md
+      - .agents/PLAYBOOK.md
+    bdd_criteria:
+      - "src/agateon/storage/ledger.py 实现 SQLite WAL、SHA-256 哈希链事件表、离线验真与单条原子 SQL 预算扣减"
+      - "src/agateon/control/gate.py 实现 HMAC-SHA256 不可伪造 ActionGrant（scope/有效期/预算/一键撤销）与三类动作判定"
+      - "通过本地 Mock 外部服务实测：预授权额度内零打扰放行，未授权/伪造令牌/超预算/并发超扣/已撤销调用 100% 物理拦截并转 Human Inbox"
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "ruff check src tests && pytest tests/unit tests/security -v"
+
+  - id: T005
+    milestone: M1-Step3
+    title: 实现 OpenCode 真实适配器、Skill 供应链元数据与无污染 .agents/skills/ 注入
+    status: TODO
+    depends_on: [T003, T004]
+    context_files:
+      - docs/v1/ARCHITECTURE-AND-PROTO1.md
+      - .agents/PLAYBOOK.md
+    bdd_criteria:
+      - "src/agateon/adapters/opencode.py 实现能力探测（二进制、版本、--format json）、最小凭证挂载与 CmdStream 事件解析"
+      - "src/agateon/adapters/script_harness.py 仅作控制面自动化测试桩并显式标注不可替代真实 Harness 验收"
+      - "src/agateon/control/skills.py 实现 SKILL.md 来源/版本/SHA-256/权限校验、按次无污染注入隔离区 .agents/skills/，并在回写原目录前自动剥离零残留"
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "ruff check src tests && pytest -m 'not real_harness' -v"
+
+  - id: T006
+    milestone: M1-Step4
+    title: 实现三层来源 OutcomeContract、证据缺口分级验证、Verifiable Receipt 与 CLI 闭环命令
+    status: TODO
+    depends_on: [T004, T005]
+    context_files:
+      - docs/v1/ARCHITECTURE-AND-PROTO1.md
+      - .agents/PLAYBOOK.md
+    bdd_criteria:
+      - "OutcomeContract 区分 user_explicit/model_derived/unconfirmed_assumption，仅人类显式介入可产生带 parent_hash 的新版本"
+      - "AssuranceEngine 强制校验 Evidence 4 字段；构造单测通过但漏掉 1 条 user_explicit 条款时绝不误判为 PASS，Tier 2 聚焦 uncovered_gaps 并保留高风险抽查"
+      - "CLI 提供 agateon probe、agateon verify-receipt、agateon run-proto（均支持 --json）；自动化端到端测试跑通 Git 与非 Git 完整闭环并离线验真 Receipt"
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "ruff check src tests && pytest -m 'not real_harness' -v"
+
+  - id: T999
+    milestone: M1-L3-Gate
+    title: L3 真实 Linux/WSL2 + 真实 OpenCode 端到端实测验收与证据落盘
+    status: TODO
+    depends_on: [T006]
+    context_files:
+      - .agents/current/GOAL.md
+      - docs/v1/ARCHITECTURE-AND-PROTO1.md
+    bdd_criteria:
+      - "在真实 Linux/WSL2 环境运行真实 opencode 完成 Git 与非 Git 各 1 条完整任务"
+      - "记录冷启动耗时、JSON Schema 一次通过率、凭证最小挂载核验与离线 Verifiable Receipt 验真输出至 .agents/current/L3-EVIDENCE.md"
+      - "全量 L1/L2 测试与云端 CI 全绿，准备进入 releasing 合流阶段"
+    fail_count: 0
+    review_rounds: 0
+    verify_cmd: "ruff check src tests && pytest -m 'not real_harness' -v"
