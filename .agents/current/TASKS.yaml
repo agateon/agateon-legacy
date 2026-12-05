@@ -65,7 +65,7 @@ tasks:
       - "新增 src/agateon/control/profile.py：严格校验 Profile 6 要素，将任务流蓝图展开为 PlanRevision v1 与有序 WorkUnit DAG"
       - "无写资源冲突节点按批次标记可并行，同资源写冲突节点自动串行化；环路依赖或缺失要素 Fail-Closed 拒绝"
       - "新增单测标记 @pytest.mark.contract('G2-C1') 覆盖正向与环路/缺失要素负向场景"
-    status: IN_REVIEW
+    status: DONE
     depends_on: [T101]
     fail_count: 0
     review_rounds: 0
