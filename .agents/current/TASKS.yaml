@@ -39,7 +39,7 @@ tasks:
   - id: T002
     milestone: M1-Step1
     title: 实现 Linux/WSL2 OS 沙箱封装与正反向 5 项运行时越权探针套件
-    status: TODO
+    status: IN_REVIEW
     depends_on: [T001]
     context_files:
       - docs/v1/SYSTEM-TECH-SPEC.md
