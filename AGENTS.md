@@ -10,8 +10,10 @@ Agateon `main` is the **clean-slate v1.0.0** codebase (legacy `v0.90.0` is prese
    - `docs/v1/ARCHITECTURE-AND-PROTO1.md`
    - `docs/v1/ROADMAP.md`
 
-## Zero-Drift & No-Patching Rule
-Code is the source of truth. Any change to architecture, contracts, commands, or safety rules MUST holistically update matching docs (or link to the single source of truth / archive obsolete docs) in the same PR. Never pile incremental patches onto stale code or docs.
+## Code-as-Truth & Low-Friction Doc Hygiene
+- **Live entry docs** (`README*`, `.agents/PLAYBOOK.md`, `AGENTS.md`) track only directory layout, commands, and public contracts — update them in the same PR only when those facts change; do not duplicate internal code details.
+- **Frozen baselines** (`docs/v1/*`) are NOT rewritten on routine small commits; revise holistically only on architecture-level shifts, and archive obsolete docs promptly.
+- **No dirty patches**: avoid contradicting doc addenda or leftover dead code/shims, while avoiding petty doc-wording nitpicks in review.
 
 ## Quick Health Check
 ```bash
