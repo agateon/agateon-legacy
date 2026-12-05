@@ -178,3 +178,107 @@ def test_dsh_adapter_zero_pollution_skill_context_provisioning(tmp_path: Path) -
     assert (source_dir / "app.py").read_text(encoding="utf-8") == "X = 2\n"
     assert not (source_dir / ".agents").exists()
     isolator.cleanup(ws)
+
+
+@pytest.mark.contract("G2-C5")
+def test_dsh_cmdstream_normal_output_exit_signal_and_optional_usage() -> None:
+    adapter = DshAdapter()
+
+    # Stream WITH usage and clean exit_code=0
+    lines_with_usage = [
+        '{"type":"session_start","status":"started"}',
+        '{"type":"tool_use","tool":"read_file","status":"completed"}',
+        '{"type":"tool_result","tool":"read_file","output":"ok"}',
+        '{"type":"message","message":{"role":"assistant","isError":false,"content":[{"type":"text","text":"Patched module."}]}}',
+        '{"type":"result","exit_code":0,"status":"ok","usage":{"input_tokens":120,"output_tokens":45}}',
+    ]
+    parsed = [adapter.parse_stream_line(line) for line in lines_with_usage]
+    assert [ev.kind for ev in parsed if ev is not None] == [
+        "lifecycle",
+        "tool_call",
+        "tool_result",
+        "assistant_text",
+        "lifecycle",
+    ]
+    summary = adapter.analyze_stream(lines_with_usage)
+    assert summary["has_error"] is False
+    assert summary["exited"] is True
+    assert summary["exit_code"] == 0
+    assert summary["stalled"] is False
+    assert summary["liveness_status"] == "completed"
+    assert summary["usage"] == {
+        "status": "available",
+        "input_tokens": 120,
+        "output_tokens": 45,
+        "total_tokens": 165,
+    }
+
+    # Stream WITHOUT usage MUST explicitly report usage.status == "unavailable"
+    lines_no_usage = [
+        '{"type":"assistant_text","text":"Working cleanly"}',
+        '{"type":"exit","exitCode":0}',
+    ]
+    summary_no_usage = adapter.analyze_stream(lines_no_usage)
+    assert summary_no_usage["liveness_status"] == "completed"
+    assert summary_no_usage["usage"] == {"status": "unavailable"}
+
+
+@pytest.mark.contract("G2-C5")
+def test_dsh_cmdstream_top_level_message_is_error_and_nonzero_exit() -> None:
+    adapter = DshAdapter()
+
+    # Top-level message.isError=true MUST be detected as error even when content[0].isError=false
+    err_line = (
+        '{"type":"message","message":{"isError":true,'
+        '"content":[{"type":"text","isError":false,"text":"quota exceeded"}]}}'
+    )
+    ev = adapter.parse_stream_line(err_line)
+    assert ev is not None
+    assert ev.kind == "error"
+    assert ev.raw_type == "message.isError"
+    assert "quota exceeded" in ev.summary
+
+    summary = adapter.analyze_stream([err_line])
+    assert summary["has_error"] is True
+    assert summary["error_count"] == 1
+    assert summary["liveness_status"] == "exited_error"
+
+    # Non-zero exit signal also marks stream as errored
+    exit_summary = adapter.analyze_stream(
+        [
+            '{"type":"assistant_text","text":"attempting build"}',
+            '{"type":"exit","exit_code":2,"reason":"compile failed"}',
+        ]
+    )
+    assert exit_summary["has_error"] is True
+    assert exit_summary["exit_code"] == 2
+    assert exit_summary["liveness_status"] == "exited_error"
+
+
+@pytest.mark.contract("G2-C5")
+def test_dsh_cmdstream_stall_detection_and_malformed_json_tolerance() -> None:
+    adapter = DshAdapter()
+
+    # Repeated identical events trigger logical stall detection
+    stalled_lines = [
+        '{"type":"tool_call","tool":"grep","status":"called"}',
+        '{"type":"tool_call","tool":"grep","status":"called"}',
+        '{"type":"tool_call","tool":"grep","status":"called"}',
+    ]
+    stall_summary = adapter.analyze_stream(stalled_lines, stall_threshold=3)
+    assert stall_summary["stalled"] is True
+    assert stall_summary["max_consecutive_repeats"] == 3
+    assert stall_summary["liveness_status"] == "stalled"
+
+    # Malformed JSON, non-dict JSON, and blank lines never crash
+    assert adapter.parse_stream_line("   ") is None
+    bad_ev = adapter.parse_stream_line("{not valid json")
+    assert bad_ev is not None and bad_ev.kind == "raw_output" and bad_ev.raw_type == "text/plain"
+    list_ev = adapter.parse_stream_line("[1, 2, 3]")
+    assert list_ev is not None and list_ev.kind == "raw_output" and list_ev.raw_type == "list"
+
+    mixed_summary = adapter.analyze_stream(["", "{broken", "[1,2]", '{"type":"text","text":"ok"}'])
+    assert mixed_summary["event_count"] == 3
+    assert mixed_summary["malformed_count"] == 2
+    assert mixed_summary["has_error"] is False
+    assert mixed_summary["liveness_status"] == "active"

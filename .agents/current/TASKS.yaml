@@ -197,7 +197,7 @@ tasks:
     bdd_criteria:
       - "解析 DSH 事件流为 CmdStream IR：优先识别顶层 message.isError、退出信号与可选 usage（缺失时标 unavailable），正确驱动存活与逻辑空转检测"
       - "覆盖正常输出、顶层 isError 失败、空转重复输出与畸形 JSON 容错单测"
-    status: TODO
+    status: IN_REVIEW
     depends_on: [T106a]
     fail_count: 0
     review_rounds: 0

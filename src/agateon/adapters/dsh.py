@@ -1,15 +1,17 @@
 """Thin DSH (DeepSeekHarness) HarnessAdapter implementation for Agateon v1.0.0.
 
-Implements T106a (G2-C5):
+Implements T106a (G2-C5) + T106b:
 - Executable probing (`dsh`) with honest `available=False` reporting when missing.
 - Capability matrix detection (JSON stream, skill dir, worktree, OS sandbox).
 - Behavioral `fast` / `standard` / `deep` tier routing (anti-fake-knob: every tier
   produces concrete model/budget/flag differences in `build_command`).
 - Zero-pollution skill context provisioning strictly inside `ws.working_dir`
   (never touching `ws.source_dir`), returning exact `strip_paths` for write-back.
+- Full CmdStream IR parsing with top-level `message.isError` priority, exit signal
+  extraction, optional usage (`unavailable` when absent), and logical stall detection.
 
 Strict hexagonal boundary:
-- Only imports stdlib and `agateon.domain`.
+- Only imports stdlib, `agateon.domain`, and `agateon.adapters.cmdstream`.
 - Never imports `agateon.storage`, `agateon.isolation`, or `agateon.control`.
 """
 
@@ -18,10 +20,12 @@ from __future__ import annotations
 import json
 import shutil
 import subprocess
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
+from agateon.adapters.cmdstream import DshCmdStreamTracker, parse_dsh_json_line
 from agateon.domain.models import (
     AttemptRequest,
     CmdStreamEvent,
@@ -315,24 +319,13 @@ class DshAdapter:
         return argv
 
     def parse_stream_line(self, line: str) -> CmdStreamEvent | None:
-        """Basic JSON-line parser for DSH events (extended in T106b)."""
-        stripped = line.strip()
-        if not stripped:
-            return None
-        try:
-            payload = json.loads(stripped)
-        except ValueError:
-            return CmdStreamEvent(kind="raw_output", summary=stripped[:240], raw_type="text/plain")
-        if not isinstance(payload, dict):
-            return CmdStreamEvent(
-                kind="raw_output",
-                summary=str(payload)[:240],
-                raw_type=type(payload).__name__,
-            )
-        msg = payload.get("message")
-        if isinstance(msg, dict) and msg.get("isError") is True:
-            err_text = str(msg.get("error") or msg.get("content") or payload.get("error") or "error")
-            return CmdStreamEvent(kind="error", summary=err_text[:240], raw_type="message.isError")
-        raw_type = str(payload.get("type") or payload.get("event") or "unknown")
-        summary = str(payload.get("text") or payload.get("summary") or raw_type)
-        return CmdStreamEvent(kind="event", summary=summary[:240], raw_type=raw_type)
+        """Parse a DSH JSON-line into normalized CmdStream IR."""
+        return parse_dsh_json_line(line)
+
+    def analyze_stream(
+        self, lines: Iterable[str], *, stall_threshold: int = 3
+    ) -> dict[str, Any]:
+        """Consume a DSH event stream and return liveness, stall, exit, and usage summary."""
+        tracker = DshCmdStreamTracker(stall_threshold=stall_threshold)
+        tracker.feed_lines(lines)
+        return tracker.summary()
