@@ -12,7 +12,7 @@
   - [ ] Step 1：OS 沙箱封装 + 正反向 5 项越权探针 + Git Worktree（`.git` 保护）与非 Git 暂存隔离
   - [ ] Step 2：SQLite WAL 哈希链账本 + `Pre-Action Gate`（不可伪造原子 `ActionGrant` + 本地 Mock 外部通道验证）
   - [ ] Step 3：`HarnessAdapter` 协议 + 无污染 `SKILL.md` 注入 + 真实 **OpenCode** 端到端垂直切片实测
-  - [ ] Step 4：`OutcomeContract` 三层来源 + 4 字段证据缺口 Tier 1/2 验证 + 10 秒 `Verifiable Receipt` 离线验真
+  - [ ] Step 4：`OutcomeContract` 三层来源 + 4 字段证据缺口 Tier 1/2 验证 + `Verifiable Receipt` 离线验真
 - [ ] **M2（Goal G2）：Profile 任务流、Skill 生命周期、三层记忆与 DSH 接入**
   - [ ] 6 要素 `Profile` DAG 编排与动态 `PlanRevision` 重排
   - [ ] 空白 Harness 的 `SKILL.md` 调研、整改体检与四态生命周期（`candidate → experimental → verified → revoked`）
@@ -30,7 +30,7 @@
 ## 已冻结关键决策台账（不可随意推翻）
 
 1. **彻底断代（方案 A）**：旧版完整保留在 `release/v0.90` 与 `v0.90.0` tag；`main` 彻底清空旧版 `agate/` 与 `agate-workspace/`，在 `dev/auto-dev` 上运行 `.agents/PROTOCOL.md`（v6.2）分布式多 Harness 协作。
-2. **第一性原理**：以可验证信任保护人类注意力；不做重型代码 Diff IDE，交付 10 秒可读 `Verifiable Receipt`。
+2. **第一性原理**：以可验证信任保护人类注意力；不做重型代码 Diff IDE，交付精炼可读的证据型 `Verifiable Receipt`。
 3. **概念克制**：稳定在 9 个一等概念，彻底分离 `Profile`（给 Agateon 控制面用的任务流与治理蓝图）与 `Skill`（给底层 Harness 用的开放标准 `SKILL.md` 执行装备）。
 4. **Harness-First**：不强求裸 LLM API Key；优先驱动 Harness 原生能力，控制面确定性掌握状态机、隔离、门禁、验证与审计。
 5. **诚实安全与验证口径**：目录分离不等于安全边界（须 OS/容器沙箱 + 5 项正反向实测）；静态扫描只是风险降低措施；Tier 2 是单 Harness 隔离上下文复核而非绝对独立；单 Harness 完整可用，异源复核为可选增强。

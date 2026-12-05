@@ -14,7 +14,7 @@
 - **严格单向无环依赖**：`domain` ← `plugins`/`storage` ← `isolation`/`adapters` ← `control` ← `cli`/`api`/`mcp`；**同级层 `isolation/` 与 `adapters/` 严禁互相导入**（统一由 `control/` 通过 `plugins/` 协议编排），所有 SQLite 原子写操作收敛在 `storage/`。
 
 ## 2. 常用命令与门禁
-- **10 秒自举健康检查**：`./.agents/scripts/init.sh`
+- **快速自举健康检查**：`./.agents/scripts/init.sh`
 - **代码风格检查（L1）**：`ruff check src tests`
 - **自动化测试（L1/L2）**：`pytest -m "not real_harness"`
 - **安全越权专项测试**：`pytest -m security -v`
@@ -28,6 +28,7 @@
 4. **保护共享 `.git` 元数据**：Worktree 执行期间沙箱内主仓 `.git` 只读或不可写，所有 Git 元数据写操作由控制面在沙箱外执行。
 5. **绝不弱化验证**：每条 `Evidence` 必须含 `executed`、`scope_covered`、`claims_proven`、`uncovered_gaps`；禁止把 `DeterministicScriptHarness` 当成真实 OpenCode 验收。
 6. **零项目目录污染**：测试与运行态全部通过临时 `AGATEON_HOME` 与临时目录隔离，严禁向用户项目写入隐藏状态文件。
+7. **代码即事实，零漂移与严禁打补丁**：修改代码/接口/目录/安全规则必须在同轮同步通盘更新对应文档（或改为引用单一真相源 / 及时归档过期文档），严禁顾头不顾尾、在旧代码或旧文档上不断叠加打补丁。
 
 ## 4. 按需加载技能索引（`.agents/skills/`）
 - 当前按需扩充；同类工程踩坑出现两次时，优先固化进 `init.sh` / Linter / 测试，其次拆分为独立 `.agents/skills/<name>/SKILL.md`。

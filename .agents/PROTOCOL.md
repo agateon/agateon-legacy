@@ -13,6 +13,7 @@
 3. **实跑证据说话**：严禁仅凭模型自述或自写 Mock 单测宣称完工。交付必须有实跑日志、退出码与真实环境端到端验证支撑；`DeterministicScriptHarness` 仅用于控制面自动化测试，**不可替代真实 Harness（OpenCode / DSH）验收**。
 4. **同类错犯两次，改工具不加提示词**：同一类问题重复出现时，优先固化为 `init.sh`、Linter、`hygiene_cmd` 或 CI 门禁拦截，而不是不断拉长提示词。
 5. **最小必要复杂度**：锁、状态机、评审轮次只服务于解决真实工程冲突，绝不扩张 `docs/v1/PRODUCT-BASELINE.md` 已冻结的 9 个一等概念。
+6. **代码即事实，零文档漂移与严禁叠加打补丁**：全项目（代码与文档同等适用）严禁“顾头不顾尾、在旧逻辑或旧文本上不断叠加打补丁”。凡改动架构边界、接口契约、命令或安全规则，必须在同一轮/同一 PR 通盘同步更新相关文档、改为引用单一真相源，或将过时文档及时归档，绝不允许留下过期漂移文档。
 
 ---
 
@@ -31,7 +32,7 @@
     ├── PROTOCOL.md            # 【常态】多 Agent 自治运行总协议（本文件，含适配器与模板）
     ├── PLAYBOOK.md            # 【常态】精简核心手册（<= 200 行：入口命令、hygiene_cmd 与 skills 索引）
     ├── scripts/
-    │   └── init.sh            # 【常态】环境自举 + 10 秒基线健康冒烟脚本
+    │   └── init.sh            # 【常态】环境自举 + 快速基线健康冒烟脚本
     ├── skills/                # 【常态】按需加载的领域技能库（<skill-name>/SKILL.md + references/）
     ├── lock.json              # 【全局固定入口】分布式租约锁与软停机唯一真源（远端预检 URL 永不变）
     ├── current/               # 【当期 Goal 盒】随单期 Goal 生灭（开新期时整目录移入 archive/）
@@ -89,7 +90,7 @@
    - **L3（合入 `main` 前门禁）**：真实 Linux/WSL2 环境 + 真实目标 Harness（如 OpenCode）端到端实测，证据写入 `.agents/current/L3-EVIDENCE.md`。
 3. **确定性评审白名单与防投机审计**：
    - 仅当 `git diff --name-only` 100% 仅含 `*.md`（不含 `GOAL.md`）或 `docs/**` 时允许同轮 `DONE`；凡触及任何代码、测试、依赖、CI、`.agents/scripts/**` 或 `TASKS.yaml` 验证条件，一律置 `IN_REVIEW` 交下轮独立评审（改 `GOAL.md` 须升级人工）。
-   - 独立 Reviewer 必查测试与校验 diff，严禁放过 `@skip`/`xfail`、删减或弱化断言、加 `noqa` 绕过检查。
+   - 独立 Reviewer 必查测试与校验 diff，严禁放过 `@skip`/`xfail`、删减或弱化断言、加 `noqa` 绕过检查；同时必查代码与文档同步性，凡出现文档漂移、过时未归档或补丁式叠加改动一律打回。
 4. **防失控护栏**：`review_rounds <= 2`（达 2 轮且 CI 绿后下轮仅可复核通过置 `DONE` 或发现 P0 置 `BLOCKED` 升级人工）；仅阻塞当前 `GOAL.md` 的 P0/P1 缺陷可追加进 `TASKS.yaml`。
 
 #### 4. 两阶段收口、合流与优雅停机

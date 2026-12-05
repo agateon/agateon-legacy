@@ -18,14 +18,14 @@ Modern AI coding harnesses (Claude Code, OpenAI Codex, OpenCode, DeepSeek Harnes
 - Can you trust that "all subtasks passed" actually satisfies your original goal — without the model silently weakening acceptance criteria?
 - If you start with a blank harness (or switch vendors tomorrow), do your workflows, skills, and project knowledge survive?
 
-**Agateon sits *above* your existing harnesses** so you can hand off complex, open-domain goals and trust the outcome in 10 seconds — without becoming a full-time AI babysitter.
+**Agateon sits *above* your existing harnesses** so you can hand off complex, open-domain goals and verify the outcome quickly from concise, objective evidence — without becoming a full-time AI babysitter.
 
 ---
 
 ## What Agateon Does (and Deliberately Does NOT Do)
 
 ### Four Core Pillars
-1. **Goal-Driven Verifiable Delivery**: Anchors every mission to an immutable `OutcomeContract` (explicitly tagging `user_explicit`, `model_derived`, and `unconfirmed_assumption` clauses), runs outcome-oriented tiered verification (`Tier 1` deterministic evidence → `Tier 2` single-harness isolated-context review → optional `Tier 3` cross-model review), and delivers a **10-second `Verifiable Receipt`** backed by a local SHA-256 hash-chain ledger.
+1. **Goal-Driven Verifiable Delivery**: Anchors every mission to an immutable `OutcomeContract` (explicitly tagging `user_explicit`, `model_derived`, and `unconfirmed_assumption` clauses), runs outcome-oriented tiered verification (`Tier 1` deterministic evidence → `Tier 2` single-harness isolated-context review → optional `Tier 3` cross-model review), and delivers a **concise, evidence-backed `Verifiable Receipt`** anchored by a local SHA-256 hash-chain ledger.
 2. **Profile-Driven Flows & Blank-Harness Skill Provisioning**: Separates **`Profile`** (control-plane orchestration & governance blueprint) from **`Skill`** (AAIF open-standard `SKILL.md` equipment provisioned to harnesses). Even with a brand-new blank harness, Agateon can discover, adapt, risk-scan, and ephemerally inject skills without polluting your project or global config.
 3. **True Execution-Time Isolation & `Pre-Action Gate`**: Never confuses directory separation (`git worktree` / CoW staged copy) with a security boundary. Combines workspace separation + runtime-probed OS/container sandboxing + `Pre-Action Gate` with unforgeable, atomic-budget `ActionGrant` tokens for external side effects.
 4. **Vendor-Neutral Local Memory & Minimal Supervision**: Stores preferences, workspace knowledge, and verified Profiles/Skills locally in SQLite WAL (with write-time AUDN curation). Runs autonomously by default, silences non-blocking scope creep into `Follow-up Proposals`, and only escalates genuine high-risk or ambiguous decisions to `Human Inbox`.
@@ -48,7 +48,7 @@ agateon/
 │   ├── PROTOCOL.md                   # Lock/CAS, dev/auto-dev, L1/L2/L3, platform adapters
 │   ├── PLAYBOOK.md                   # Concise engineering handbook & hygiene commands
 │   ├── lock.json                     # Global distributed lease lock (v2)
-│   └── scripts/init.sh               # 10-second environment bootstrap & health check
+│   └── scripts/init.sh               # Quick environment bootstrap & baseline health check
 ├── docs/v1/
 │   ├── PRODUCT-BASELINE.md           # Frozen product design baseline
 │   ├── ARCHITECTURE-AND-PROTO1.md    # Architecture & Prototype 1 engineering spec
@@ -82,7 +82,7 @@ Agateon v1.0.0 is built incrementally in small, verifiable vertical slices:
 - **M2–M4**: Profile DAG + Skill lifecycle + AUDN Memory + **DSH** adapter (M2) → API-First Web/Mobile PWA & MCP (M3) → macOS/Claude/Codex & `v1.0.0` release (M4).
 
 ```bash
-# Run the 10-second baseline health check (Python 3.11+, ruff, pytest)
+# Run the quick baseline health check (Python 3.11+, ruff, pytest)
 ./.agents/scripts/init.sh
 ```
 

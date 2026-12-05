@@ -18,14 +18,14 @@ AI 时代，算力与执行力越来越便宜，**人类稀缺而昂贵的注意
 - 你敢不敢相信“子任务全绿”真的满足了你的总目标，而不是模型悄悄放宽了验收标准？
 - 如果你只装了一个空白 Harness，或者明天想换一家模型/工具，你的工作流、技能与项目记忆还在吗？
 
-**Agateon 站在已有 Harness 之上**，把“靠人盯着才放心”变成**“把目标交出去，10 秒看懂带证据的交付结果”**。
+**Agateon 站在已有 Harness 之上**，把“靠人盯着才放心”变成**“把目标交出去，凭客观证据快速核验交付结果”**。
 
 ---
 
 ## 核心价值与清晰边界
 
 ### 四项核心能力
-1. **以总 Goal 达成为终点的可验证交付**：用不可变 `OutcomeContract` 锚定总目标（显式区分 `user_explicit` 用户明确要求、`model_derived` 模型推导与 `unconfirmed_assumption` 待确认假设），按「任务风险 × 证据质量 × 成本」执行分级验证（`Tier 1` 外部确定性证据 → `Tier 2` 单 Harness 隔离上下文复核 → 可选 `Tier 3` 异源交叉复核），交付带本地 SHA-256 哈希链的 **10 秒可读 `Verifiable Receipt`**。
+1. **以总 Goal 达成为终点的可验证交付**：用不可变 `OutcomeContract` 锚定总目标（显式区分 `user_explicit` 用户明确要求、`model_derived` 模型推导与 `unconfirmed_assumption` 待确认假设），按「任务风险 × 证据质量 × 成本」执行分级验证（`Tier 1` 外部确定性证据 → `Tier 2` 单 Harness 隔离上下文复核 → 可选 `Tier 3` 异源交叉复核），交付带本地 SHA-256 哈希链的 **精炼可读 `Verifiable Receipt`（交付凭证）**。
 2. **`Profile` 驱动任务流，为空白 Harness 按需装配 `Skill`**：彻底分离 **`Profile`**（给 Agateon 控制面用的 6 要素任务流与治理蓝图）与 **`Skill`**（给底层 Harness 用的 AAIF 开放标准 `SKILL.md` 执行装备）。即使用户只有空白 Harness，Agateon 也能按需调研、整改与风险扫描，并无污染按次注入执行，验收通过后再分级沉淀。
 3. **执行期真隔离与 `Pre-Action Gate` 门禁**：绝不把目录分离（`git worktree` / CoW 暂存副本）等同于安全边界；组合“工作区分离 + 启动期正反向实测的 OS/容器沙箱 + 保护共享 `.git` 元数据 + 不可伪造原子预算的 `ActionGrant` 与前置物理门禁”，守住原始文件与外部资源底线。
 4. **厂商中立的本地记忆与极低人工监督成本**：用户偏好、工作区知识与经验证的 `Profile`/`Skill` 全部沉淀在本地 SQLite WAL 中（写时 AUDN 冲突消解），不锁死任何一家 AI 厂商；默认自主运转，非阻塞目标扩张静默归档为 `Follow-up Proposal`，仅高风险或高歧义决策进入极简 `Human Inbox`。
@@ -48,7 +48,7 @@ agateon/
 │   ├── PROTOCOL.md                   # 租约锁/CAS、dev/auto-dev、L1/L2/L3 与三平台适配器
 │   ├── PLAYBOOK.md                   # 精简核心工程手册与门禁命令
 │   ├── lock.json                     # 全局固定路径分布式锁（v2）
-│   └── scripts/init.sh               # 10 秒环境自举与基线健康冒烟脚本
+│   └── scripts/init.sh               # 快速环境自举与基线健康冒烟脚本
 ├── docs/v1/
 │   ├── PRODUCT-BASELINE.md           # 已冻结的产品设计基线
 │   ├── ARCHITECTURE-AND-PROTO1.md    # 架构定型与 Prototype 1 工程方案
@@ -82,7 +82,7 @@ agateon/
 - **M2–M4**：Profile 任务流、Skill 生命周期、三层 AUDN 记忆与 **DSH** 接入（M2）→ API-First 工作台与 MCP（M3）→ macOS/Claude/Codex 适配与 `v1.0.0` 发布（M4）。
 
 ```bash
-# 运行 10 秒基线健康检查（Python 3.11+、ruff、pytest）
+# 运行快速基线健康检查（Python 3.11+、ruff、pytest）
 ./.agents/scripts/init.sh
 ```
 

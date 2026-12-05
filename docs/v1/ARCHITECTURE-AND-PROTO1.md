@@ -78,6 +78,6 @@ src/agateon/
 3. **Step 3 — 真实 OpenCode 垂直切片（单 Harness 闭环）**：
    - 交付 `plugins/` 适配器协议、`adapters/opencode.py`、`control/skills.py`（无污染 `.agents/skills/` 注入与回写剥离）；
    - **验收证据**：在真实 Linux/WSL2 环境下使用真实 `opencode` 跑通 Git 与非 Git 各 1 条完整任务，并实测记录冷启动耗时、JSON 解析稳定性与凭证最小挂载边界。
-4. **Step 4 — 证据缺口验证与 10 秒 `Verifiable Receipt`**：
+4. **Step 4 — 证据缺口验证与 `Verifiable Receipt`**：
    - 交付 `control/contract.py`、`control/assurance.py` 与 `cli/` 验真命令；
    - **验收证据**：“单测通过但漏掉 1 条 `user_explicit` 条款”绝不误判为 `PASS`，Tier 2 检出缺口并驱动补救闭环，导出 `Verifiable Receipt` 通过离线哈希链验真。
