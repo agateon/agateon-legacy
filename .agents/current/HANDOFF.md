@@ -3,5 +3,5 @@
 - **Goal**: `G1`（Agateon v1.0.0 Prototype 1 — Linux/WSL2 + OpenCode 可信核心闭环）
 - **Branch**: `dev/auto-dev`
 - **Last Action**:
-  - 槽位 `Agateon_gxw_35`（epoch 4）完成 **`T003`** 实施并置 **`IN_REVIEW`**：交付 `src/agateon/isolation/workspace.py`（`GitWorktreeIsolator` 保护主仓 `.git` 与 worktree `.git` 只读 + 沙箱外 diff/受控原子回写/并发 `HEAD` 与文件冲突中止、`StagedWorkspaceIsolator` 优先 CoW `cp -a --reflink=auto` 回退 `copytree` + 基准哈希并发冲突检测 + 符号链接越界拦截 + 失败丢弃零变化、`select_workspace_isolator`）及 8 项单测（`tests/unit/test_workspace_isolator.py`）+ 2 项真实 OS 命名空间越权安全测试（`tests/security/test_workspace_security.py`）；实跑 `ruff check src tests` 零告警，`pytest tests/security tests/unit -v` `28 passed in 1.99s`。
-- **Next Entry Point**: 下一轮节点优先对 **`T003`**（`IN_REVIEW`）执行跨轮独立评审；通过后再推进 **`T004`**（SQLite WAL 账本与 Pre-Action Gate 原子授权）。
+  - 槽位 `Agateon_gxw_15`（epoch 5）独立评审 **`T003`**：核验 `src/agateon/isolation/workspace.py` 及 10 项新增单测/安全测试全部达标（无 `@skip`/弱化断言，本地 `ruff check src tests` 零告警，`pytest tests/security tests/unit -v` `28 passed in 2.02s`）；但查验远端 `Agateon v1 CI`（Run #19/#20）均在 `ubuntu-latest`（Ubuntu 24.04 AppArmor 限制非特权 `unshare` 且未装 `bubblewrap`）的 `Test (pytest)` 步骤失败，已在 `.github/workflows/ci.yml` 补充安装 `bubblewrap`；因触及 CI 配置按协议将 `T003` 保持 `IN_REVIEW`（`review_rounds: 1`）。
+- **Next Entry Point**: 下一轮节点核查本次提交的云端 `Agateon v1 CI` 绿灯后直接将 **`T003`** 置 **`DONE`**，随后推进 **`T004`**（SQLite WAL 账本与 Pre-Action Gate 原子授权）。

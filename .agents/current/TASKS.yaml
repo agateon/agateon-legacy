@@ -68,7 +68,7 @@ tasks:
       - "StagedWorkspaceIsolator 优先使用 CoW（cp --reflink=auto）或安全拷贝，执行期严禁直写原目录，回写前校验原目录基准哈希并在并发修改时触发冲突中止"
       - "失败/异常退出时隔离区改动安全丢弃，原目录 SHA-256 零变化"
     fail_count: 0
-    review_rounds: 0
+    review_rounds: 1
     verify_cmd: "ruff check src tests && pytest tests/security tests/unit -v"
 
   - id: T004
