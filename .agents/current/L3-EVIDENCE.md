@@ -1,97 +1,72 @@
-# Agateon G1 (Prototype 1) — L3 真实 Linux + 真实 OpenCode 端到端实测验收证据
+# Agateon G2 (M2) — L3 真实 Linux + 真实 OpenCode 端到端实测验收证据
 
-> **Goal ID**：`G1`（Agateon v1.0.0 Prototype 1）  
+> **Goal ID**：`G2`（Agateon v1.0.0 M2：Profile 任务流、Skill 生命周期、三层 AUDN 记忆与 DSH 接入）  
 > **Task ID**：`T999`  
-> **实测时间（UTC）**：`2026-12-05T08:38:56Z`  
-> **执行节点**：`Agateon_ghs_05`（epoch 17，Linux x86_64 + Python 3.11.2 + `unshare` 内核命名空间沙盒）  
-> **真实 Harness**：`opencode` **`1.19.6`**（`--format json` 原生流式事件输出，模型 `xrouter/nx1`，自定义 OpenAI 兼容 Provider，**零明文密钥入仓**）
+> **实测时间（UTC）**：`2026-12-05T23:19:53Z`  
+> **执行节点**：`Agateon_ghs_05`（epoch 43，Linux x86_64 + Python 3.11.2 + `unshare` 内核命名空间沙箱）  
+> **真实 Harness**：`opencode` **`1.19.6`**（`--format json`，模型 `xrouter/nx1`，通过 `OPENCODE_CONFIG` 挂载，**零明文密钥入仓**）；本机 `DshAdapter().probe_capabilities()` 诚实回报 `available=false`（未安装 `dsh` 二进制）
 
 ---
 
 ## 1. 环境与能力探测证据
 
-- **OS 沙箱后端**：`unshare`（`--user --map-root-user --mount --pid --fork`，无网探针附加 `--net`）
-  - 5 项正向对照：全部 `true`（含最小凭证只读挂载可读、隔离工作区可写）
-  - 5 项反向内核越权实测：全部 `true`（原目录 abs/`../`/symlink 写拒且 SHA-256 零变化、`$HOME` 敏感目录隐藏、断网阻断、`sh -c` 孙进程继承、`SIGKILL` 零孤儿残留）
-  - 离线探针判定：`PASS`（`fs_isolated: true`、`net_isolated: true`）；OpenCode 联网执行态按 `SYSTEM-TECH-SPEC.md` §3.2 如实标注 `allow_network=True`（`net_isolated: false`）
+- **OS 沙箱后端**：`unshare`（`--user --map-root-user --mount --pid --fork`，隐藏宿主机 `$HOME` 为独立 `tmpfs` `256m`，只读保护原工作区与主仓 `.git`）
 - **OpenCode 能力探测（`OpenCodeAdapter.probe_capabilities()`）**：
-  - `available: true`
-  - `version: "1.19.6"`
-  - `supports_json_stream: true`
-  - `supports_worktree: true`、`supports_os_sandbox: true`、`supports_skill_dir: true`
-- **凭证最小挂载核验（`OpenCodeAdapter.minimal_runtime_mounts()`）**：
-  - 沙盒内以 `tmpfs`（`256m`）完整隐藏宿主机 `$HOME`（`~/.ssh`、`~/.aws`、`~/.gnupg`、`~/.config/agateon` 均不可见）；
-  - 仅只读挂载 OpenCode 必需的 `~/.local/share/opencode/auth.json` 及用户级二进制目录（`~/.local/bin`、`~/.local/lib/node_modules`），自动化断言确认挂载列表 100% 不含任何敏感目录路径。
+  - `available: true`、`version: "1.19.6"`、`supports_json_stream: true`
+  - `minimal_runtime_mounts()` 自动化断言确认 100% 不含 `.ssh` / `.aws` / `.gnupg` / `.config/agateon`
+- **DSH 能力探测（`DshAdapter.probe_capabilities()`）**：
+  - `available: false`（诚实降级，触发高风险 Goal 单 Harness `Tier 1 + Tier 2` 复核并在 `AssuranceRecord` 与 `VerifiableReceipt` 显式标注 `degraded_from_tier3: true` 与 `uncovered_gaps`）
 
 ---
 
-## 2. 真实 OpenCode 双模式端到端实测数据
+## 2. 真实 OpenCode L3 全量实测命令与结果
 
-测试套件：`pytest -m real_harness -v -s`（`tests/integration/test_real_opencode_l3.py::test_real_opencode_l3_git_and_non_git_end_to_end`）
+实跑命令：`env OPENCODE_CONFIG=<external_config> pytest -m real_harness -v -s`  
+实跑结论：**`2 passed, 99 deselected in 25.18s`**（退出码 `0`）
 
-| 场景 | 隔离模式 | 端到端耗时（含冷启动+探针+推理+回写） | JSON 事件解析数 | JSON Schema 一次通过率 | 裁决与回写 | `.agents/` 零污染 | 离线 Receipt 验真 |
+| 测试用例 / 场景 | 隔离模式 | 端到端耗时 | JSON 事件解析数 | M2 控制面闭环要素 | 裁决与回写 | `.agents/` 零污染 | 离线 Receipt 验真 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **Git 仓库任务** (`goal-l3-git_worktree`) | `git_worktree`（主仓 `.git` 只读保护） | **5,931 ms** | `6`（`lifecycle`, `tool_call`, `lifecycle`, `lifecycle`, `assistant_text`, `lifecycle`） | **100%**（6/6 结构化事件一次解析通过） | `PASS` / `write_back_applied: true` | 通过（原仓无 `.agents/` 残留） | `valid: true` |
-| **非 Git 目录任务** (`goal-l3-staged_cow`) | `staged_cow`（CoW 暂存 + 并发哈希校验） | **6,851 ms** | `6`（`lifecycle`, `tool_call`, `lifecycle`, `lifecycle`, `assistant_text`, `lifecycle`） | **100%**（6/6 结构化事件一次解析通过） | `PASS` / `write_back_applied: true` | 通过（原目录无 `.agents/` 残留） | `valid: true` |
+| `goal-l3-git_worktree` | `git_worktree` | **5,708 ms** | `6` | 真实 OpenCode Git 工作区隔离 + Skill 注入剥离 | `PASS` / `write_back_applied: true` | 通过 | `valid: true` |
+| `goal-l3-staged_cow` | `staged_cow` | **6,413 ms** | `6` | 真实 OpenCode 非 Git CoW 隔离 + Skill 注入剥离 | `PASS` / `write_back_applied: true` | 通过 | `valid: true` |
+| `goal-m2-l3-opencode` | `git_worktree` | **10,784 ms** | `12` | Profile 6 要素 DAG (`v1`) → `DynamicPlanner` (`v2`) → Skill 四态 (`verified`) → 3 层 AUDN 记忆 (`ADD`+`NOOP`+上下文注入) → 单 Harness `Tier 2` 诚实降级 | `PASS` / `write_back_applied: true` | 通过 | `valid: true` |
 
 ---
 
-## 3. 离线 `Verifiable Receipt` 验真输出（CLI `agateon verify-receipt --json`）
+## 3. 离线 `Verifiable Receipt` 验真输出（`agateon verify-receipt --json`）
 
 ```json
-[
-  {
-    "mode": "git_worktree",
-    "opencode_version": "1.19.6",
-    "model": "xrouter/nx1",
-    "sandbox_backend": "unshare",
-    "elapsed_ms": 5931,
-    "events_parsed": 6,
-    "verdict": "PASS",
-    "write_back_applied": true,
-    "verify_receipt": {
-      "valid": true,
-      "ledger_chain_valid": true,
-      "head_hash_matched": true,
-      "artifact_hash_matched": true,
-      "receipt_goal_id": "goal-l3-git_worktree",
-      "reasons": []
-    }
-  },
-  {
-    "mode": "staged_cow",
-    "opencode_version": "1.19.6",
-    "model": "xrouter/nx1",
-    "sandbox_backend": "unshare",
-    "elapsed_ms": 6851,
-    "events_parsed": 6,
-    "verdict": "PASS",
-    "write_back_applied": true,
-    "verify_receipt": {
-      "valid": true,
-      "ledger_chain_valid": true,
-      "head_hash_matched": true,
-      "artifact_hash_matched": true,
-      "receipt_goal_id": "goal-l3-staged_cow",
-      "reasons": []
-    }
+{
+  "goal_id": "goal-m2-l3-opencode",
+  "opencode_version": "1.19.6",
+  "model": "xrouter/nx1",
+  "dsh_available": false,
+  "sandbox_backend": "unshare",
+  "plan_revision_version": 2,
+  "skill_state": "verified",
+  "memory_entries_injected": 1,
+  "assurance_tier": 2,
+  "degraded_from_tier3": true,
+  "elapsed_ms": 10784,
+  "events_parsed": 12,
+  "verdict": "PASS",
+  "write_back_applied": true,
+  "verify_receipt": {
+    "valid": true,
+    "ledger_chain_valid": true,
+    "head_hash_matched": true,
+    "artifact_hash_matched": true,
+    "receipt_goal_id": "goal-m2-l3-opencode",
+    "reasons": []
   }
-]
+}
 ```
 
 ---
 
-## 4. L3 实测发现并当轮修复的真实工程问题
-
-1. **最小挂载透传缺口**：`PrototypeFlowRunner.run_goal_loop()` 此前构造 `SandboxPolicy` 时未透传适配器的 `minimal_credential_mounts` / `minimal_env`；已补齐透传并在 `OpenCodeAdapter` 新增非重叠 `minimal_runtime_mounts()`（兼容用户级 `~/.local/bin/opencode` 安装）及标准用户目录二进制回退发现。
-2. **沙盒隐藏 `$HOME` 的 `tmpfs` 容量**：`UnshareSandboxBackend` 原 `64m` 上限在真实 OpenCode 首次初始化缓存与会话库时偏紧；已调优至 `256m`，所有临时会话数据随沙盒退出自动销毁、零污染宿主机 `$HOME`。
-3. **只读 `.git` 与 OpenCode 内部 Snapshot 兼容**：在 `GitWorktreeIsolator` 只读保护主仓 `.git` 时，需在 OpenCode 配置中设置 `"snapshot": false`（避免 OpenCode 尝试写受保护的 `.git` 对象），由 Agateon 控制面在沙箱外统一负责 diff 与受控回写。
-
----
-
-## 5. 全量门禁实跑结果
+## 4. 全量门禁复核结果
 
 - `ruff check src tests`：退出码 `0`（零告警）
-- `pytest -m 'not real_harness' -v`：退出码 `0`（`45 passed`）
-- `pytest -m real_harness -v`：退出码 `0`（`1 passed`，Git 与非 Git 双真实 OpenCode 闭环全绿）
-- `test -s .agents/current/L3-EVIDENCE.md`：退出码 `0`
+- `python3 .agents/scripts/hygiene_check.py --strict-contracts`：退出码 `0`（`7/7` 条款 100% 映射、0 断链、0 陈旧口径）
+- `pytest -q -m 'not real_harness'`：退出码 `0`（`99 passed, 2 deselected`）
+- `pytest -m real_harness -v -s`：退出码 `0`（`2 passed, 99 deselected`）
+- `python3 .agents/scripts/proto.py check` 与 `proto.py verify-diff --strict-scope`：退出码 `0`

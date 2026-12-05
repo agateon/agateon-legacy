@@ -1,7 +1,14 @@
-# G1 Handoff Snapshot
+# HANDOFF — Goal G2 (M2)
 
-- **Goal**: `G1`（Agateon v1.0.0 Prototype 1 — Linux/WSL2 + OpenCode 可信核心闭环）
-- **Branch**: `dev/auto-dev`
-- **Last Action**:
-  - 槽位 `Agateon_ghs_05`（epoch 18）完成 **`T999`** 跨轮独立评审并置 **`DONE`**：核验 `09e4bdef` 云端 `Agateon v1 CI` `completed/success`，在全新克隆工作区复跑 `./.agents/scripts/init.sh`（`45 passed`）与 `pytest -m real_harness -v`（Git `8,692 ms` / 非 Git `7,715 ms`，双 `verdict: PASS`、双离线 `verify-receipt` `valid: true`）；全部任务 `T000`–`T007` + `T999` 已 `DONE`，已进入 `releasing` 合流态并推送释放分支 `feat/release-g1` 触发自动 PR 合入 `main`。
-- **Next Entry Point**: 等待 `feat/release-g1` 自动 PR 合入 `main` 且 `main` CI 全绿后，将 `.agents/lock.json` 置为 `status: "completed"` 完成 G1 软停机。
+- **Last Updated**: `2026-12-05T23:32:00Z`
+- **Last Slot / Epoch**: `Agateon_gxw_00` / `epoch=44` (`REVIEW` of `T999` & Goal G2 Release)
+- **Integration Branch**: `dev/auto-dev`
+
+## Latest Completed Work
+- **T999 APPROVED & DONE** (`commit: d9f4a907`, Cloud CI Run #84 `completed/success`):
+  - Independently reviewed `tests/integration/test_real_opencode_l3.py` and `.agents/current/L3-EVIDENCE.md`: real `opencode 1.19.6` (`xrouter/nx1`) + real Linux `unshare` OS sandbox passed both L3 suites (`2 passed, 99 deselected in 25.18s`), covering Git & non-Git isolation, full M2 Profile DAG (`v1`) → `DynamicPlanner` (`v2`) → 4-state Skill (`verified`, zero `.agents` pollution) → 3-layer AUDN Memory → honest `DshAdapter` probe (`available=false`) + single-harness Tier 2 fallback → offline `verify-receipt --json` (`valid: true`).
+  - Verified `./.agents/scripts/init.sh` (`ruff` clean, `proto.py check` OK, `hygiene_check.py --strict-contracts` `7/7` mapped, `99 passed, 2 deselected`).
+
+## Current Goal G2 Status
+- **ALL TASKS DONE** (`T000`, `T101`–`T105`, `T198`, `T106a`, `T106b`, `T107`, `T108a`, `T108b`, `T998`, `T999`).
+- Entered two-phase release (`releasing`) via release branch `feat/release-g2` to trigger `auto-pr.yml` into `main`, followed by `completed` soft shutdown once `main` CI is green.

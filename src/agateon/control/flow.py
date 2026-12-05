@@ -1,4 +1,4 @@
-"""End-to-end Prototype 1 vertical flow orchestrator and offline receipt verifier.
+"""End-to-end Prototype 1 & M2 tiered-assurance vertical flow orchestrator and offline receipt verifier.
 
 Strict hexagonal boundary:
 - Only imports stdlib, `agateon.domain`, `agateon.plugins`, and sibling `agateon.control` modules.
@@ -11,13 +11,19 @@ import hashlib
 import json
 import subprocess
 import uuid
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from agateon.control.assurance import AssuranceEngine, GoalAssuranceReport
+from agateon.control.assurance import (
+    AssuranceEngine,
+    GoalAssuranceReport,
+    ReviewDefect,
+    ReviewerIdentity,
+    TieredReviewOutcome,
+)
 from agateon.control.contract import ContractManager
 from agateon.control.skills import SkillInjectionManifest, SkillProvisioner
 from agateon.domain.models import (
@@ -77,7 +83,7 @@ class ReceiptVerificationResult:
 
 @dataclass(frozen=True, slots=True)
 class PrototypeRunResult:
-    """Complete result of one Prototype 1 vertical execution loop."""
+    """Complete result of one vertical execution loop."""
 
     goal_id: str
     contract: OutcomeContract
@@ -90,9 +96,10 @@ class PrototypeRunResult:
     receipt_artifact: Artifact
     events_parsed: tuple[CmdStreamEvent, ...]
     harness_exit_code: int
+    review_outcome: TieredReviewOutcome | None = None
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        data: dict[str, Any] = {
             "goal_id": self.goal_id,
             "contract_version": self.contract.version,
             "contract_hash": self.contract.content_hash,
@@ -111,6 +118,9 @@ class PrototypeRunResult:
             "event_count": self.receipt.event_count,
             "harness_exit_code": self.harness_exit_code,
         }
+        if self.review_outcome is not None:
+            data["review_outcome"] = self.review_outcome.to_dict()
+        return data
 
 
 def verify_receipt_offline(
@@ -177,7 +187,7 @@ def verify_receipt_offline(
 
 
 class PrototypeFlowRunner:
-    """Orchestrates the full Prototype 1 vertical loop purely via Registry Ports."""
+    """Orchestrates the full vertical loop purely via Registry Ports."""
 
     def __init__(
         self,
@@ -212,6 +222,12 @@ class PrototypeFlowRunner:
         minimal_credential_mounts: Sequence[str] = (),
         minimal_env: dict[str, str] | None = None,
         timeout_seconds: float = 30.0,
+        enable_tiered_review: bool = False,
+        worker_model_family: str = "",
+        available_reviewers: Sequence[ReviewerIdentity] = (),
+        review_defects: Sequence[ReviewDefect] | None = None,
+        review_usage: Mapping[str, Any] | None = None,
+        revision_count: int = 1,
     ) -> PrototypeRunResult:
         """Execute: isolate -> inject skills -> sandboxed harness -> verify -> strip & write-back -> receipt."""
         storage = self._registry.get_storage()
@@ -364,17 +380,50 @@ class PrototypeFlowRunner:
 
             diff = isolator.diff_summary(ws)
 
-            # 6. Collect Tier 1 verifier Evidence and adjudicate Goal
+            # 6. Collect Tier 1 verifier Evidence + optional Tier 2/3 review and adjudicate Goal
             evidence_list: list[Evidence] = []
             for verifier in verifiers:
                 evidence_list.append(verifier.run(ws, contract))
             evidence_list.extend(extra_evidence)
 
+            review_outcome: TieredReviewOutcome | None = None
+            adjudication_tier = 1
+            worker_id: ReviewerIdentity | None = None
+            reviewer_id: ReviewerIdentity | None = None
+
+            if enable_tiered_review or review_defects is not None or available_reviewers:
+                worker_id = ReviewerIdentity(
+                    harness_id=harness.harness_id,
+                    model_family=worker_model_family,
+                )
+                selection = self._assurance.select_review_tier(
+                    contract,
+                    worker=worker_id,
+                    available_reviewers=available_reviewers,
+                )
+                review_outcome = self._assurance.evaluate_review_defects(
+                    selection,
+                    defects=tuple(review_defects or ()),
+                    scope_covered=contract.clause_ids(),
+                    usage=review_usage,
+                    revision_count=revision_count,
+                )
+                evidence_list.append(review_outcome.evidence)
+                adjudication_tier = selection.selected_tier
+                reviewer_id = selection.reviewer
+                storage.append_event(
+                    goal_id,
+                    "tiered_review_completed",
+                    review_outcome.to_dict(),
+                )
+
             assurance = self._assurance.adjudicate_goal(
                 contract,
                 evidence_list,
-                tier=1,
+                tier=adjudication_tier,
                 storage=storage,
+                worker=worker_id,
+                reviewer=reviewer_id,
             )
 
             # 7. Controlled out-of-sandbox write-back ONLY on PASS
@@ -401,6 +450,8 @@ class PrototypeFlowRunner:
             head_hash = ledger_events[-1].event_hash if ledger_events else ("0" * 64)
             event_count = ledger_events[-1].seq if ledger_events else 0
 
+            follow_ups = review_outcome.receipt_notes() if review_outcome is not None else ()
+
             receipt = VerifiableReceipt(
                 receipt_version=1,
                 goal_id=goal_id,
@@ -417,7 +468,7 @@ class PrototypeFlowRunner:
                     "deleted": len(diff.deleted),
                 },
                 artifact_ids=(),
-                follow_up_proposals=(),
+                follow_up_proposals=follow_ups,
                 ledger_head_hash=head_hash,
                 event_count=event_count,
             )
@@ -428,6 +479,15 @@ class PrototypeFlowRunner:
             ).encode("utf-8")
             receipt_output_path.write_bytes(receipt_bytes)
 
+            artifact_meta: dict[str, Any] = {
+                "verdict": receipt.verdict.value,
+                "ledger_head_hash": head_hash,
+                "event_count": event_count,
+                "assurance_tier": assurance.record.tier,
+            }
+            if review_outcome is not None:
+                artifact_meta["review_outcome"] = review_outcome.to_dict()
+
             receipt_artifact = Artifact(
                 artifact_id=f"art-{uuid.uuid4().hex[:12]}",
                 goal_id=goal_id,
@@ -435,11 +495,7 @@ class PrototypeFlowRunner:
                 media_type="application/json",
                 path_or_uri=str(receipt_output_path.resolve()),
                 sha256=_sha256_bytes(receipt_bytes),
-                metadata={
-                    "verdict": receipt.verdict.value,
-                    "ledger_head_hash": head_hash,
-                    "event_count": event_count,
-                },
+                metadata=artifact_meta,
                 created_at=_utc_now_iso(),
             )
             storage.save_artifact(receipt_artifact)
@@ -456,6 +512,7 @@ class PrototypeFlowRunner:
                 receipt_artifact=receipt_artifact,
                 events_parsed=tuple(events_parsed),
                 harness_exit_code=harness_rc,
+                review_outcome=review_outcome,
             )
         finally:
             isolator.cleanup(ws)

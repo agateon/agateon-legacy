@@ -4,7 +4,7 @@
 
 [中文文档 (README.zh-CN.md)](README.zh-CN.md) · [Product Design Baseline](docs/v1/PRODUCT-BASELINE.md) · [System Tech Spec](docs/v1/SYSTEM-TECH-SPEC.md) · [Architecture & Prototype 1](docs/v1/ARCHITECTURE-AND-PROTO1.md) · [Roadmap](docs/v1/ROADMAP.md)
 
-> **v1.0.0 Clean-Slate Rebuild**: `main` is the clean-slate `v1.0.0` architecture (**M0–M1 / Prototype 1** complete, entering **M2**). Legacy `v0.90.0` is permanently preserved on branch [`release/v0.90`](https://github.com/randomgitsrc/agateon/tree/release/v0.90) and tag [`v0.90.0`](https://github.com/randomgitsrc/agateon/releases/tag/v0.90.0).
+> **v1.0.0 Clean-Slate Rebuild**: `main` is the clean-slate `v1.0.0` architecture (**M0–M1** merged; **M2** L2 closure complete, awaiting local L3 real-harness verification). Legacy `v0.90.0` is permanently preserved on branch [`release/v0.90`](https://github.com/randomgitsrc/agateon/tree/release/v0.90) and tag [`v0.90.0`](https://github.com/randomgitsrc/agateon/releases/tag/v0.90.0).
 
 ---
 
@@ -44,7 +44,7 @@ Agateon v1.0.0 uses a **Hexagonal (Ports-and-Adapters) Python 3.11+ `src/` layou
 ```text
 agateon/
 ├── AGENTS.md                         # Entry index for multi-harness collaboration
-├── .agents/                          # Distributed multi-agent dev protocol (v6.2)
+├── .agents/                          # Distributed multi-agent dev protocol (v7.0)
 │   ├── PROTOCOL.md                   # Lock/CAS, dev/auto-dev, L1/L2/L3, platform adapters
 │   ├── PLAYBOOK.md                   # Concise engineering handbook & hygiene commands
 │   ├── lock.json                     # Global distributed lease lock (v2)
@@ -59,8 +59,8 @@ agateon/
 │   ├── plugins/                      # Extension Protocols & lightweight Registry (entry_points)
 │   ├── storage/                      # SQLite WAL, migrations, SHA-256 hash-chain ledger
 │   ├── isolation/                    # OS Sandbox backends, 5-test Runtime Probe, Workspace Isolators
-│   ├── adapters/                     # Thin Harness Adapters (OpenCode, future DSH/Claude/Codex) & CmdStream
-│   ├── control/                      # Deterministic Control Plane (Contract, Gate, Assurance, Flow, Skills, Memory)
+│   ├── adapters/                     # Thin Harness Adapters (OpenCode, DSH, future Claude/Codex) & CmdStream
+│   ├── control/                      # Deterministic Control Plane (Profile, Planner, Contract, Gate, Assurance, Flow, Skills, Memory)
 │   ├── cli/                          # First-class CLI (`agateon ... --json`)
 │   ├── api/                          # M3: FastAPI /api/v1/* + OpenAPI 3.1 + SSE
 │   └── mcp/                          # M3: Thin MCP facade over Control Plane
@@ -80,15 +80,19 @@ agateon/
 Agateon v1.0.0 is built incrementally in small, verifiable vertical slices:
 - **M0 (Done)**: Clean-slate repository layout, frozen docs, `.agents/` distributed dev foundation & CI.
 - **M1 (Done — Prototype 1)**: Linux/WSL2 OS Sandbox (`bwrap` / `unshare`) + 5-test positive/negative runtime probe → `Pre-Action Gate` → real **OpenCode** single-harness vertical slice (Git & non-Git L3 verified) → evidence-gap verification & offline SHA-256 `Verifiable Receipt`.
-- **M2–M4**: Profile DAG + Skill lifecycle + AUDN Memory + **DSH** adapter (M2) → API-First Web/Mobile PWA & MCP (M3) → macOS/Claude/Codex & `v1.0.0` release (M4).
+- **M2 (L2 Complete, Awaiting L3)**: 6-element `Profile` DAG & conflict serialization, dynamic `PlanRevision` replanner & 4-class change boundaries, `SKILL.md` static risk scanner & 4-state lifecycle, 3-layer local AUDN memory, **DSH** thin adapter & CmdStream IR, optional `Tier 3` heterogeneous cross-review with honest single-harness Tier 2 fallback, and `agateon profile/skill/memory/run-flow --json`.
+- **M3–M4**: Local Zero-Trust Egress/Auth Proxy + API-First Web/Mobile PWA & MCP (M3) → macOS/Claude/Codex & `v1.0.0` release (M4).
 
 ```bash
 # Quick baseline health check (Python 3.11+, ruff, non-real-harness pytest)
 ./.agents/scripts/init.sh
 
-# Prototype 1 CLI commands (all support --json)
+# First-class CLI commands (all support --json)
 agateon probe --json
-agateon run-proto --workspace <dir> --db <db> --receipt <receipt.json> --json
+agateon profile list --db <db> --json
+agateon skill list --db <db> --json
+agateon memory list --db <db> --json
+agateon run-flow --workspace <dir> --db <db> --receipt <receipt.json> --profile-file <profile.json> --json
 agateon verify-receipt --receipt <receipt.json> --db <db> --json
 ```
 
