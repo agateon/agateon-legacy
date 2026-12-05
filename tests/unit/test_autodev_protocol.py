@@ -322,19 +322,71 @@ def test_hygiene_phase_filter_strict_contracts(tmp_path: Path) -> None:
     assert hygiene.main(["--repo-root", str(tmp_path), "--strict-contracts"]) == 1
 
 
+def test_proto_lock_and_unlock_write_shell_safe_commit_msg(tmp_path: Path) -> None:
+    """Regression: --write-commit-msg produces plain-text messages free of parens/quotes for git commit -F."""
+    tasks_yaml = """goal_id: G2
+tasks:
+  - id: T107
+    status: IN_REVIEW
+    depends_on: []
+    fail_count: 0
+    review_rounds: 0
+"""
+    _write_min_repo(
+        tmp_path,
+        lock_payload={
+            "schema_version": 2,
+            "status": "unlocked",
+            "owner": "",
+            "task_id": "",
+            "fencing_token": 35,
+            "acquired_at": "",
+            "heartbeat_at": "",
+            "expire_at": "",
+        },
+        tasks_yaml=tasks_yaml,
+    )
+    msg_file = tmp_path / "tmp_out/commit_msg.txt"
+    rc_lock = proto.main(
+        [
+            "--repo-root",
+            str(tmp_path),
+            "lock",
+            "--owner",
+            "slot_gxw_00",
+            "--write-commit-msg",
+            str(msg_file),
+        ]
+    )
+    assert rc_lock == 0
+    lock_msg = msg_file.read_text(encoding="utf-8").strip()
+    assert lock_msg == "chore: lock slot_gxw_00 claim T107 review epoch 36"
+    for ch in ("(", ")", '"', "'", "`", "$"):
+        assert ch not in lock_msg
+
+    unlock_file = tmp_path / "tmp_out/unlock_msg.txt"
+    rc_unlock = proto.main(
+        ["--repo-root", str(tmp_path), "unlock", "--write-commit-msg", str(unlock_file)]
+    )
+    assert rc_unlock == 0
+    unlock_msg = unlock_file.read_text(encoding="utf-8").strip()
+    assert unlock_msg == "chore: unlock T107 epoch 36"
+    for ch in ("(", ")", '"', "'", "`", "$"):
+        assert ch not in unlock_msg
+
 
 def test_init_preserves_external_tmpdir_and_verify_diff_ignores_dot_tmp(tmp_path: Path) -> None:
     """Regression: init.sh preserves caller TMPDIR, and .tmp/ fallback never trips verify-diff."""
     import os
     import shutil
 
-    repo = tmp_path / "repo"
-    repo.mkdir()
-    _init_git_repo(repo)
+    repo_dir = tmp_path / "repo"
+    repo_dir.mkdir()
+    _init_git_repo(repo_dir)
 
     gitignore_text = (REPO_ROOT / ".gitignore").read_text(encoding="utf-8")
     assert ".tmp/" in gitignore_text.splitlines()
-    (repo / ".gitignore").write_text(gitignore_text, encoding="utf-8")
+    (repo_dir / ".gitignore").write_text(gitignore_text, encoding="utf-8")
 
     tasks_yaml = """goal_id: G2
 tasks:
@@ -347,7 +399,7 @@ tasks:
     review_rounds: 0
 """
     _write_min_repo(
-        repo,
+        repo_dir,
         lock_payload={
             "schema_version": 2,
             "status": "unlocked",
@@ -360,49 +412,47 @@ tasks:
         },
         tasks_yaml=tasks_yaml,
     )
-    scripts_dir = repo / ".agents/scripts"
+    scripts_dir = repo_dir / ".agents/scripts"
     scripts_dir.mkdir(parents=True, exist_ok=True)
     for name in ("init.sh", "proto.py", "hygiene_check.py"):
         shutil.copy2(REPO_ROOT / ".agents/scripts" / name, scripts_dir / name)
-    shutil.copy2(REPO_ROOT / ".agents/config.json", repo / ".agents/config.json")
+    shutil.copy2(REPO_ROOT / ".agents/config.json", repo_dir / ".agents/config.json")
 
-    (repo / "src").mkdir(exist_ok=True)
-    (repo / "src/mod_a.py").write_text("x = 1\n", encoding="utf-8")
-    (repo / "tests").mkdir(exist_ok=True)
-    (repo / "tests/test_smoke.py").write_text(
+    (repo_dir / "src").mkdir(exist_ok=True)
+    (repo_dir / "src/mod_a.py").write_text("x = 1\n", encoding="utf-8")
+    (repo_dir / "tests").mkdir(exist_ok=True)
+    (repo_dir / "tests/test_smoke.py").write_text(
         "from pathlib import Path\n\n\n"
         "def test_smoke(tmp_path: Path) -> None:\n"
         '    (tmp_path / "artifact.db").write_text("ok", encoding="utf-8")\n',
         encoding="utf-8",
     )
 
-    subprocess.run(["git", "add", "."], cwd=repo, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "base"], cwd=repo, check=True)
+    subprocess.run(["git", "add", "."], cwd=repo_dir, check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "base"], cwd=repo_dir, check=True)
 
-    # 1. Caller-provided external TMPDIR is preserved and repo/.tmp is NOT created.
     ext_tmp = tmp_path / "external_tmp"
     env_ext = {k: v for k, v in os.environ.items() if k != "TMPDIR"}
     env_ext["TMPDIR"] = str(ext_tmp)
     res_ext = subprocess.run(
-        ["sh", str(scripts_dir / "init.sh")], cwd=repo, env=env_ext, capture_output=True, text=True
+        ["sh", str(scripts_dir / "init.sh")], cwd=repo_dir, env=env_ext, capture_output=True, text=True
     )
     assert res_ext.returncode == 0, res_ext.stdout + res_ext.stderr
     assert any(ext_tmp.rglob("artifact.db"))
-    assert not (repo / ".tmp").exists()
+    assert not (repo_dir / ".tmp").exists()
 
-    # 2. Unset TMPDIR falls back to repo/.tmp, which is gitignored and never trips verify-diff.
     env_unset = {k: v for k, v in os.environ.items() if k != "TMPDIR"}
     res_fallback = subprocess.run(
-        ["sh", str(scripts_dir / "init.sh")], cwd=repo, env=env_unset, capture_output=True, text=True
+        ["sh", str(scripts_dir / "init.sh")], cwd=repo_dir, env=env_unset, capture_output=True, text=True
     )
     assert res_fallback.returncode == 0, res_fallback.stdout + res_fallback.stderr
-    assert any((repo / ".tmp").rglob("artifact.db"))
+    assert any((repo_dir / ".tmp").rglob("artifact.db"))
 
-    (repo / "src/mod_a.py").write_text("x = 2\n", encoding="utf-8")
-    (repo / ".agents/current/TASKS.yaml").write_text(
+    (repo_dir / "src/mod_a.py").write_text("x = 2\n", encoding="utf-8")
+    (repo_dir / ".agents/current/TASKS.yaml").write_text(
         tasks_yaml.replace("status: TODO", "status: IN_REVIEW"), encoding="utf-8"
     )
     rc = proto.main(
-        ["--repo-root", str(repo), "verify-diff", "--base-ref", "HEAD", "--task-id", "T101", "--strict-scope"]
+        ["--repo-root", str(repo_dir), "verify-diff", "--base-ref", "HEAD", "--task-id", "T101", "--strict-scope"]
     )
     assert rc == 0
