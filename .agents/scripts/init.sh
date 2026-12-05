@@ -5,9 +5,13 @@ set -eu
 REPO_ROOT="$(CDPATH= cd -- "$(dirname -- "$0")/../.." && pwd)"
 cd "$REPO_ROOT"
 
-# Avoid /tmp noexec issues in constrained sandboxes.
-mkdir -p "$REPO_ROOT/.tmp"
-export TMPDIR="$REPO_ROOT/.tmp"
+# Avoid /tmp noexec issues in constrained sandboxes; preserve caller-provided TMPDIR.
+if [ -z "${TMPDIR:-}" ]; then
+  mkdir -p "$REPO_ROOT/.tmp"
+  export TMPDIR="$REPO_ROOT/.tmp"
+else
+  mkdir -p "$TMPDIR"
+fi
 export PYTHONPATH="$REPO_ROOT/src${PYTHONPATH:+:$PYTHONPATH}"
 
 PYTHON_BIN="${PYTHON_BIN:-python3}"
