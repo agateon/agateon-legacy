@@ -88,4 +88,4 @@ agateon/
 
 ## 开源许可
 
-详见 [LICENSE](LICENSE) 与 [NOTICES.md](NOTICES.md)。
+详见 [LICENSE](LICENSE)。

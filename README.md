@@ -88,4 +88,4 @@ Agateon v1.0.0 is built incrementally in small, verifiable vertical slices:
 
 ## License
 
-See [LICENSE](LICENSE) and [NOTICES.md](NOTICES.md).
+See [LICENSE](LICENSE).
