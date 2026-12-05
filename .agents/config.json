@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "project_name": "Agateon",
+  "default_branch": "main",
+  "integration_branch": "dev/auto-dev",
+  "local_tmp_dir": ".agateon-tmp",
+  "protocol": {
+    "lease_minutes": 45,
+    "max_fail_count": 3,
+    "max_review_rounds": 2,
+    "max_decisions_lines": 80,
+    "doc_only_globs": ["*.md", "docs/**/*.md"],
+    "protected_docs": [".agents/current/GOAL.md"],
+    "state_files_prefix": ".agents/current/"
+  },
+  "hygiene": {
+    "stale_patterns": [
+      ["agate-rt.py", "Legacy v0.90 runtime entrypoint"],
+      ["storage ← isolation", "Superseded pre-DI dependency arrow"],
+      ["4 类扩展 Protocol", "Outdated 4-port count (frozen spec has 5 ports)"]
+    ],
+    "standard_entrypoints": [
+      "README.md",
+      "README.zh-CN.md",
+      "AGENTS.md",
+      "CLAUDE.md",
+      ".agents/PROTOCOL.md",
+      ".agents/PLAYBOOK.md",
+      ".agents/skills/autodev-protocol/SKILL.md"
+    ]
+  }
+}

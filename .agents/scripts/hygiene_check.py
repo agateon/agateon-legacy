@@ -1,18 +1,21 @@
 #!/usr/bin/env python3
-"""Deterministic repository hygiene & executable-contract gate (PROTOCOL v6.4).
+"""AutoDev Protocol v7.0 — Project-agnostic repository hygiene & contract gate.
+
+Reads project-specific stale patterns and standard entrypoints from `.agents/config.json`
+so the gate script itself contains zero project-specific hardcoding.
 
 Checks:
 1. Full-repo Markdown broken local relative links (excluding archive/ and fenced code blocks).
-2. Stale/superseded architecture claims across active Markdown docs.
+2. Stale/superseded claims configured in `.agents/config.json`.
 3. Executable Goal contract coverage (`G*-C*` clauses in `.agents/current/GOAL.md`
-   mapped to `@pytest.mark.contract("G*-C*")` in `tests/`), with optional `--phase <P>`
-   filtering for mid-Goal Phase Gates (`T198`/`T298`).
+   mapped to `@pytest.mark.contract("G*-C*")` in `tests/`), with optional `--phase <P>`.
 4. Orphan / unreferenced Markdown file detection (surfaced for `T998` disposal).
 """
 
 from __future__ import annotations
 
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -25,26 +28,30 @@ CLAUSE_ID_RE = re.compile(r"\b(G\d+-C\d+)\b")
 PHASE_TAG_RE = re.compile(r"\[(?:phase:)?(P\d+)\]", re.IGNORECASE)
 CONTRACT_MARK_RE = re.compile(r"""@pytest\.mark\.contract\(\s*["'](G\d+-C\d+)["']\s*\)""")
 
-STALE_PATTERNS: tuple[tuple[str, str], ...] = (
-    ("agate-rt.py", "Legacy v0.90 runtime entrypoint"),
-    ("storage ← isolation", "Superseded pre-DI dependency arrow"),
-    ("4 类扩展 Protocol", "Outdated 4-port count (frozen spec has 5 ports)"),
-)
-
-STANDARD_ENTRYPOINTS: set[str] = {
+DEFAULT_ENTRYPOINTS: set[str] = {
     "README.md",
-    "README.zh-CN.md",
     "AGENTS.md",
     "CLAUDE.md",
     ".agents/PROTOCOL.md",
     ".agents/PLAYBOOK.md",
+    ".agents/skills/autodev-protocol/SKILL.md",
 }
 
 
-def _git_tracked_files() -> list[str]:
+def _load_hygiene_config(repo_root: Path) -> tuple[list[tuple[str, str]], set[str]]:
+    cfg_path = repo_root / ".agents/config.json"
+    if not cfg_path.is_file():
+        return [], set(DEFAULT_ENTRYPOINTS)
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8")).get("hygiene", {})
+    stale = [(str(item[0]), str(item[1])) for item in cfg.get("stale_patterns", [])]
+    entrypoints = set(cfg.get("standard_entrypoints", DEFAULT_ENTRYPOINTS))
+    return stale, entrypoints
+
+
+def _git_tracked_files(repo_root: Path) -> list[str]:
     proc = subprocess.run(
         ["git", "ls-files"],
-        cwd=REPO_ROOT,
+        cwd=repo_root,
         capture_output=True,
         text=True,
         check=True,
@@ -68,12 +75,12 @@ def _is_archived(rel_posix: str) -> bool:
     return rel_posix.startswith(("docs/archive/", ".agents/archive/"))
 
 
-def check_broken_links(md_files: list[str]) -> list[str]:
+def check_broken_links(repo_root: Path, md_files: list[str]) -> list[str]:
     errors: list[str] = []
     for rel in md_files:
         if _is_archived(rel):
             continue
-        md_path = REPO_ROOT / rel
+        md_path = repo_root / rel
         if not md_path.is_file():
             continue
         cleaned = _strip_fenced_code(md_path.read_text(encoding="utf-8"))
@@ -90,38 +97,38 @@ def check_broken_links(md_files: list[str]) -> list[str]:
     return errors
 
 
-def check_stale_claims(md_files: list[str]) -> list[str]:
+def check_stale_claims(
+    repo_root: Path, md_files: list[str], stale_patterns: list[tuple[str, str]]
+) -> list[str]:
     errors: list[str] = []
     for rel in md_files:
         if _is_archived(rel) or rel.startswith(".agents/current/"):
             continue
-        md_path = REPO_ROOT / rel
+        md_path = repo_root / rel
         if not md_path.is_file():
             continue
         text = md_path.read_text(encoding="utf-8")
-        for needle, reason in STALE_PATTERNS:
+        for needle, reason in stale_patterns:
             if needle in text:
                 errors.append(f"{rel}: stale pattern {needle!r} ({reason})")
     return errors
 
 
-def find_orphan_docs(all_files: list[str], md_files: list[str]) -> list[str]:
+def find_orphan_docs(
+    repo_root: Path, all_files: list[str], md_files: list[str], entrypoints: set[str]
+) -> list[str]:
     corpus_parts: list[str] = []
     for rel in all_files:
         if _is_archived(rel):
             continue
-        p = REPO_ROOT / rel
-        if p.is_file() and p.suffix in {".md", ".py", ".yaml", ".yml", ".toml", ".sh"}:
+        p = repo_root / rel
+        if p.is_file() and p.suffix in {".md", ".py", ".yaml", ".yml", ".toml", ".sh", ".json"}:
             corpus_parts.append(p.read_text(encoding="utf-8", errors="ignore"))
     corpus = "\n".join(corpus_parts)
 
     orphans: list[str] = []
     for rel in md_files:
-        if (
-            _is_archived(rel)
-            or rel in STANDARD_ENTRYPOINTS
-            or rel.startswith(".agents/current/")
-        ):
+        if _is_archived(rel) or rel in entrypoints or rel.startswith(".agents/current/"):
             continue
         name = Path(rel).name
         if rel not in corpus and (name == "README.md" or name not in corpus):
@@ -149,9 +156,9 @@ def _extract_goal_clauses(goal_text: str, phase: str | None = None) -> list[str]
 
 
 def check_goal_contracts(
-    all_files: list[str], *, phase: str | None = None
+    repo_root: Path, all_files: list[str], *, phase: str | None = None
 ) -> tuple[list[str], list[str]]:
-    goal_path = REPO_ROOT / ".agents/current/GOAL.md"
+    goal_path = repo_root / ".agents/current/GOAL.md"
     if not goal_path.is_file():
         return [], []
     goal_clauses = _extract_goal_clauses(goal_path.read_text(encoding="utf-8"), phase=phase)
@@ -161,7 +168,7 @@ def check_goal_contracts(
     mapped: set[str] = set()
     for rel in all_files:
         if rel.startswith("tests/") and rel.endswith(".py"):
-            p = REPO_ROOT / rel
+            p = repo_root / rel
             if p.is_file():
                 mapped.update(CONTRACT_MARK_RE.findall(p.read_text(encoding="utf-8")))
 
@@ -170,7 +177,12 @@ def check_goal_contracts(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Agateon repository hygiene gate (PROTOCOL v6.4)")
+    parser = argparse.ArgumentParser(description="AutoDev repository hygiene gate (v7.0)")
+    parser.add_argument(
+        "--repo-root",
+        default=str(REPO_ROOT),
+        help="Repository root directory",
+    )
     parser.add_argument(
         "--strict-contracts",
         action="store_true",
@@ -182,14 +194,16 @@ def main(argv: list[str] | None = None) -> int:
         help="Optional phase filter (e.g. P1, P2) for mid-Goal Phase Gate contract checks.",
     )
     args = parser.parse_args(argv)
+    repo_root = Path(args.repo_root).resolve()
 
-    all_files = _git_tracked_files()
+    stale_patterns, entrypoints = _load_hygiene_config(repo_root)
+    all_files = _git_tracked_files(repo_root)
     md_files = [f for f in all_files if f.endswith(".md")]
 
-    broken_links = check_broken_links(md_files)
-    stale_claims = check_stale_claims(md_files)
-    orphans = find_orphan_docs(all_files, md_files)
-    goal_clauses, unmapped_clauses = check_goal_contracts(all_files, phase=args.phase)
+    broken_links = check_broken_links(repo_root, md_files)
+    stale_claims = check_stale_claims(repo_root, md_files, stale_patterns)
+    orphans = find_orphan_docs(repo_root, all_files, md_files, entrypoints)
+    goal_clauses, unmapped_clauses = check_goal_contracts(repo_root, all_files, phase=args.phase)
 
     failed = False
     if broken_links:
